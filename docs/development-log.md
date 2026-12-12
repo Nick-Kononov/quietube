@@ -1374,3 +1374,19 @@ shortcut removal, which both need a signed-in account; TalkBack's long-press
 action; and autoplay through a playlist (covered by a unit test).
 
 Bumped versionCode from 22 to 23 and versionName to 0.7.0 for the Phase 7 release.
+
+## Video-only feeds
+
+Home put a card at the top that looked like a video but read "No videos" and
+opened to "Feed unavailable". It was a TV playlist tile, most likely a YouTube
+Mix (`RD…`): Mixes have no browse page, so opening `VL<id>` failed and showed a
+misleading network error. Playlist cards were also always drawn above the
+videos, which is why it sat first.
+
+Every feed except Library → Playlists now drops playlist items
+(`videoFeedPage` in `InnerTubeAccountSource`). Home and History still hide
+Shorts; a page left empty by filtering moves on to the next one, as the Shorts
+filter already did. Unit tests cover both cases. On the phone, Home started
+with videos and Library → Playlists still listed playlists. The removed card
+could not be checked again because Home's recommendations changed after the
+reinstall.
