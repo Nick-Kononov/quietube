@@ -27,7 +27,8 @@ internal fun SettingsScreen(appearance: AppearanceSettings, sync: SyncSettings, 
     back: () -> Unit, themeMode: (ThemeMode) -> Unit, wallpaper: (Boolean) -> Unit, history: (Boolean) -> Unit, estimates: (Boolean) -> Unit,
     ambient: (Boolean) -> Unit = {}, videoColours: (Boolean) -> Unit = {}, thirdParty: ThirdPartySettings = ThirdPartySettings(),
     sponsorBlock: (Boolean) -> Unit = {}, segmentMode: (SegmentCategory, SegmentMode) -> Unit = { _, _ -> }, deArrow: (Boolean) -> Unit = {},
-    calm: CalmSettings = CalmSettings(), calmOption: (CalmOption, Boolean) -> Unit = { _, _ -> }) {
+    calm: CalmSettings = CalmSettings(), calmOption: (CalmOption, Boolean) -> Unit = { _, _ -> },
+    searchSuggestions: Boolean = true, suggestions: (Boolean) -> Unit = {}) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(Modifier.nestedScroll(scroll.nestedScrollConnection), topBar = { LargeTopAppBar(title = { Text("Settings") }, scrollBehavior = scroll, navigationIcon = {
         IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
@@ -53,6 +54,8 @@ internal fun SettingsScreen(appearance: AppearanceSettings, sync: SyncSettings, 
             ListItem(content = { Text("Background audio") }, supportingContent = { Text("Audio keeps playing with the screen off and when you leave the app. Use the notification or lock-screen controls to pause.") })
             SettingsHeading("Account sync")
             SettingsSwitch("Sync watch history", if (signedIn) "Report playback to your signed-in YouTube account." else "Applies when signed in to YouTube.", sync.history, history)
+            SettingsHeading("Search")
+            SettingsSwitch("Search suggestions", "Suggest searches as you type. What you type is sent to YouTube without your account.", searchSuggestions, suggestions)
             SettingsHeading("Third-party services")
             SettingsSwitch("Estimate dislikes (Return YouTube Dislike)", "Return YouTube Dislike receives this video's ID and your IP address when enabled. Counts are estimates and can be delayed or unavailable.", sync.dislikeEstimates, estimates)
             SettingsSwitch("Skip sponsors (SponsorBlock)", "SponsorBlock receives the first 4 characters of a hash of each video's ID, which many videos share, and your IP address. Segments are crowd-sourced and can be missing or wrong. Never submits or votes.", thirdParty.sponsorBlock, sponsorBlock)

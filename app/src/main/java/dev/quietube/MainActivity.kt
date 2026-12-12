@@ -367,7 +367,8 @@ class MainActivity : ComponentActivity() {
             back = { nav.popBackStack() }, themeMode = account::themeMode, wallpaper = account::wallpaper,
             history = engagement::history, estimates = engagement::estimates, ambient = account::ambient, videoColours = account::videoColours,
             thirdParty = account.thirdParty.collectAsStateWithLifecycle().value, sponsorBlock = account::sponsorBlock, segmentMode = account::segmentMode,
-            deArrow = account::deArrow, calm = account.calm.collectAsStateWithLifecycle().value, calmOption = account::calm)
+            deArrow = account::deArrow, calm = account.calm.collectAsStateWithLifecycle().value, calmOption = account::calm,
+            searchSuggestions = search.suggestionsEnabled.collectAsStateWithLifecycle().value, suggestions = search::suggestions)
     }
 
     @Composable
@@ -377,7 +378,7 @@ class MainActivity : ComponentActivity() {
         val onTop = { nav.currentDestination?.route == "search" && !playerCovers() }
         SearchScreen(state, recent, search::edit, search::search, search::more, search::clearHistory, play,
             back = { nav.popBackStack() }, expandedChange = expandedChange, prefetch = { if (onTop()) videos.prefetch(it) },
-            thumbnailPrefetch = { if (onTop()) thumbnails.submit(it) })
+            thumbnailPrefetch = { if (onTop()) thumbnails.submit(it) }, reopen = search::reopen)
     }
 
     @Composable

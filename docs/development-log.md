@@ -1374,3 +1374,102 @@ shortcut removal, which both need a signed-in account; TalkBack's long-press
 action; and autoplay through a playlist (covered by a unit test).
 
 Bumped versionCode from 22 to 23 and versionName to 0.7.0 for the Phase 7 release.
+
+## Video-only feeds
+
+Home put a card at the top that looked like a video but read "No videos" and
+opened to "Feed unavailable". It was a TV playlist tile, most likely a YouTube
+Mix (`RD…`): Mixes have no browse page, so opening `VL<id>` failed and showed a
+misleading network error. Playlist cards were also always drawn above the
+videos, which is why it sat first.
+
+Every feed except Library → Playlists now drops playlist items
+(`videoFeedPage` in `InnerTubeAccountSource`). Home and History still hide
+Shorts; a page left empty by filtering moves on to the next one, as the Shorts
+filter already did. Unit tests cover both cases. On the phone, Home started
+with videos and Library → Playlists still listed playlists. The removed card
+could not be checked again because Home's recommendations changed after the
+reinstall.
+
+## Search: suggestions and a calmer screen
+
+Search had no autocomplete, and its Material search bar looked unlike the rest
+of the app. Expanded, it was a grey sheet with black list rows and a divider.
+Collapsed, it was a floating pill instead of the top bar used by Home and
+Library.
+
+Search now uses the same `Scaffold` and `TopAppBar` as the feeds. The field
+sits in the title slot, the list uses the app background, and on the results
+page the bar hides on scroll like Home's. Opening Search still starts in the
+field. Back closes the field and returns to the results it came from, or
+leaves Search if nothing was searched. Each row has an arrow that puts its
+text in the field for editing.
+
+Suggestions come from YouTube's autocomplete through NewPipeExtractor's
+`suggestionList`, on the same cookie-less extractor client as anonymous
+search, so no new dependency or host is involved. Privacy notes:
+
+- What you type is sent to YouTube without the account, 250 ms after you stop
+  typing, trimmed and capped at 100 characters. Results are cached for the
+  last 50 queries.
+- The text a submitted search writes back into the field is not sent again.
+  It is sent only when you start editing that query again, and YouTube
+  already has it from the search.
+- Settings → Search → "Search suggestions" is on by default, because this is
+  YouTube itself and not a third party. The setting is stored with search
+  history. Clearing history, including on sign-out, keeps the setting.
+  Nothing is sent until the saved setting has loaded.
+
+The list under the field shows at most 10 rows: up to 10 recent searches when
+the field is empty, or the typed text, up to 3 matching recent searches and
+then suggestions. It scrolls when it doesn't fit above the keyboard. At first
+it couldn't scroll: the results page's hide-on-scroll top bar behaviour was
+installed on the whole screen, and while editing, with no bar attached, it
+took every scroll gesture. It now runs only over results.
+
+Unit tests cover merging recent searches with suggestions, cleaning the
+suggestions, the debounce, not re-sending a submitted query, and the setting
+being off. On the phone I checked suggestions while typing, picking one,
+results with the bar hiding on scroll, editing again (suggestions shown),
+Back from the field to the results to Home, and no suggestions while the
+setting was off.
+
+## Watch history sync and finished-video progress
+
+Videos watched in the app stopped appearing in YouTube History. With a TV
+(device-code) session, the player showed "Watch sync unavailable
+(ExtractionBroken)". YouTube now answers a TV `player` request with no
+signature timestamp as `UNPLAYABLE`, reason "The page needs to be reloaded",
+and leaves out `playbackTracking`, so there were no tracking URLs to report
+to. A temporary debug log of the response's structure (keys, status and
+tracking host and path only, no query strings or credentials) showed this; the
+log was removed. Sending the timestamp alone, the Cobalt user agent, or
+yt-dlp's pinned client version made no difference. What works is the player
+script's timestamp with the TV variant's "001" suffix (yt-dlp's
+`FORCE_STS_SUFFIX`): 20795 becomes 20795001.
+
+TV `player` requests now carry `playbackContext.contentPlaybackContext` with
+that timestamp (`tvSignatureTimestamp`). NewPipe reads the timestamp from
+YouTube's public player script through the cookie-less extractor client, and
+caches it, so no credentials, host or allow-list change is involved; the video
+ID is the only input. If the timestamp can't be read, the request goes out as
+before. Not checked: cookie (WEB) sessions, which use a different client.
+
+Sync failures now say what happened in words instead of an error name, for
+example "This video won't appear in your YouTube history (couldn't reach
+YouTube). Playback continues."
+
+Finished videos lost their progress bar. A finished video was saved to Room as
+0 so it would restart, and that local 0 also replaced YouTube's own "100%".
+Room now keeps the real position, clamped to the duration. Starting playback
+still turns a near-end position into 0, and the Continue watching shortcut
+still gets 0 for a finished video. A local 0 no longer hides progress YouTube
+reports, which also repairs rows saved by older builds.
+
+On the phone (TV session): the `player` response included tracking again, two
+watched videos appeared at the top of Library → History, no sync warning
+appeared, a finished video was saved at its end and showed "100 percent
+watched", and reopening it started from the beginning. Progress bars still
+update when a list loads, not live while you watch, as before.
+
+Bumped versionCode from 23 to 24 and versionName to 0.7.1.

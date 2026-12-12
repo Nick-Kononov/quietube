@@ -12,6 +12,9 @@ import kotlinx.serialization.json.JsonObject
 
 private class AccountCursor(val browseId: String, val token: String, val revision: Long) : Continuation
 private class CachedPage(val at: Long, val page: VideoPage)
+/** Feeds other than Library show videos only: Mix and playlist tiles in Home can't open as browse pages. */
+internal fun videoFeedPage(page: VideoPage, hideShorts: Boolean) =
+    page.copy(videos = if (hideShorts) page.videos.filterNot(Video::isShort) else page.videos, playlists = emptyList())
 @Singleton
 class InnerTubeAccountSource @Inject constructor(private val client: InnerTubeClient, private val sessions: EncryptedSessionStore, private val actions: YouTubeActions) : AccountSource {
     override suspend fun engagement(url: String) = actions.engagement(url)
@@ -33,18 +36,17 @@ class InnerTubeAccountSource @Inject constructor(private val client: InnerTubeCl
         }
         if (feed == AccountFeed.Playlists && (continuation as? AccountCursor)?.browseId == "FElibrary")
             return page("FElibrary", continuation)
-        if (feed == AccountFeed.Home || feed == AccountFeed.History) return withoutShorts(id, continuation)
+        if (feed != AccountFeed.Playlists) return videosOnly(id, continuation, hideShorts = feed == AccountFeed.Home || feed == AccountFeed.History)
         val result = page(id, continuation)
-        return if (feed == AccountFeed.Playlists && continuation == null && result is Outcome.Failure && result.error == VideoError.ContentUnavailable)
-            page("FElibrary", null) else result
+        return if (continuation == null && result is Outcome.Failure && result.error == VideoError.ContentUnavailable) page("FElibrary", null) else result
     }
-    /** Home and History hide Shorts; a page of only Shorts moves on so paging doesn't stall. */
-    private suspend fun withoutShorts(id: String, continuation: Continuation?): Outcome<VideoPage> {
+    /** A page left empty by filtering moves on so paging doesn't stall. */
+    private suspend fun videosOnly(id: String, continuation: Continuation?, hideShorts: Boolean): Outcome<VideoPage> {
         var result = page(id, continuation)
         for (attempt in 1..5) {
             val value = (result as? Outcome.Success)?.value ?: return result
-            val kept = value.copy(videos = value.videos.filterNot(Video::isShort))
-            if (kept.videos.isNotEmpty() || kept.playlists.isNotEmpty() || kept.continuation == null || attempt == 5) return Outcome.Success(kept)
+            val kept = videoFeedPage(value, hideShorts)
+            if (kept.videos.isNotEmpty() || kept.continuation == null || attempt == 5) return Outcome.Success(kept)
             result = page(id, kept.continuation)
         }
         return result

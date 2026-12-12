@@ -2,6 +2,7 @@ package dev.quietube.data
 
 import dev.quietube.links.PLAYLIST_ID
 import java.io.IOException
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -21,6 +22,7 @@ import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.search.SearchExtractor.NothingFoundException
 import org.schabi.newpipe.extractor.search.SearchInfo
+import org.schabi.newpipe.extractor.services.youtube.YoutubeJavaScriptPlayerManager
 import org.schabi.newpipe.extractor.stream.AudioTrackType
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.Stream
@@ -139,6 +141,26 @@ class NewPipeAnonymousSource @Inject constructor(private val downloader: Extract
         catch (e: Exception) { Outcome.Failure(mapExtractorError(e)) }
     }
 
+    private val suggestionCache = object : LinkedHashMap<String, List<String>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<String>>?) = size > 50
+    }
+    // Anonymous, like search: the cookie-less extractor client sends only the typed text.
+    override suspend fun suggestions(query: String): List<String> = withContext(Dispatchers.IO) {
+        val key = suggestionQuery(query) ?: return@withContext emptyList()
+        synchronized(suggestionCache) { suggestionCache[key] }?.let { return@withContext it }
+        try {
+            cleanSuggestions(service.suggestionExtractor.suggestionList(key)).also { synchronized(suggestionCache) { suggestionCache[key] = it } }
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { emptyList() }
+    }
+
+    // Reads YouTube's public player script without cookies; NewPipe caches it, so this is usually free.
+    override suspend fun signatureTimestamp(videoId: String): Int? = withContext(Dispatchers.IO) {
+        try { service; YoutubeJavaScriptPlayerManager.getSignatureTimestamp(videoId) }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { null }
+    }
+
     override suspend fun search(query: String, continuation: Continuation?): Outcome<VideoPage> = withContext(Dispatchers.IO) {
         try {
             if (query.isBlank()) return@withContext Outcome.Success(VideoPage(emptyList()))
@@ -188,6 +210,11 @@ class NewPipeAnonymousSource @Inject constructor(private val downloader: Extract
         }
     }
 }
+
+internal fun suggestionQuery(query: String): String? = query.trim().replace(WHITESPACE, " ").take(100).takeIf(String::isNotEmpty)
+internal fun cleanSuggestions(values: List<String>): List<String> =
+    values.map { it.trim().take(200) }.filter(String::isNotBlank).distinctBy { it.lowercase(Locale.ROOT) }.take(10)
+private val WHITESPACE = Regex("\\s+")
 
 internal fun mapExtractorError(error: Exception): VideoError = when (error) {
     is AgeRestrictedContentException -> VideoError.AgeRestricted
