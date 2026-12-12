@@ -6,6 +6,36 @@ import org.junit.Test
 
 class ThumbnailPrefetchTest {
     private fun video(index: Int) = Video("https://www.youtube.com/watch?v=${index.toString().padStart(11,'0')}", "Video $index", "Channel", null, 60, 1, null)
+    @Test fun `warm known and extracted artwork at card size without duplicating shared avatars`() {
+        val videos = (0..4).map { video(it).copy(channelAvatar = if (it == 0 || it == 2) "creator" else null) }
+        val visible = listOf(videos[1].url)
+        val requests = thumbnailLookAhead(videos, visible, 960, 126, mapOf(videos[3].url to "cached"))
+        assertEquals(listOf("creator", "cached"), requests.filter { it.avatar }.map { it.url })
+        assertTrue(requests.filter { it.avatar }.all { it.width == 126 && it.height == 126 })
+        val started = mutableListOf<ThumbnailRequest>()
+        val queue = ThumbnailQueue({ true }) { request -> started += request; {} }
+        queue.submit(requests)
+        assertEquals(requests.toSet(), started.toSet())
+        assertTrue(started.take(2).all { it.avatar })
+        assertEquals(3, started.count { !it.avatar })
+    }
+    @Test fun `three in flight previews never block the matching icons`() {
+        val started = mutableListOf<ThumbnailRequest>()
+        val queue = ThumbnailQueue({ true }) { request -> started += request; {} }
+        val covers = (1..3).map { ThumbnailRequest("cover-$it", 960, 540) }
+        val icons = (1..4).map { ThumbnailRequest("icon-$it", 126, 126, avatar = true) }
+        queue.submit(covers)
+        queue.submit(covers + icons)
+        assertEquals(covers + icons.take(3), started)
+    }
+    @Test fun `only missing artwork within the next five rows needs an owner lookup`() {
+        val videos = (0..9).map { if (it == 4) video(it).copy(channelAvatar = "known") else video(it) }
+        val visible = listOf(videos[1].url, videos[2].url)
+        val cached = mapOf(videos[5].url to "cached")
+        assertEquals(listOf(3, 6, 7).map { videos[it].url }, artworkLookAhead(videos, visible, cached))
+        assertTrue(artworkLookAhead(videos, listOf(videos.last().url), cached).isEmpty())
+        assertTrue(artworkLookAhead(videos, emptyList(), cached).isEmpty())
+    }
     @Test fun `look ahead warms two upcoming covers and one previous cover excluding visible items`() {
         val videos = (0..9).map(::video)
         val requests = thumbnailLookAhead(videos, listOf("header", videos[3].url, videos[4].url), 960)

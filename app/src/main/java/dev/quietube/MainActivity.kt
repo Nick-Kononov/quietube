@@ -79,9 +79,12 @@ import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject lateinit var artwork: dev.quietube.data.ChannelArtwork
     @Inject lateinit var thumbnails: ThumbnailPrefetcher
+    @Inject lateinit var originalTitles: dev.quietube.data.OriginalTitles
     @Inject lateinit var titleReplacements: TitleReplacements
     @Inject lateinit var videos: VideoRepository
+    @Inject lateinit var playbackCache: dev.quietube.data.PlaybackPrefetcher
     private var inPip by mutableStateOf(false)
     private var openPlayer by mutableStateOf(false)
     private var openSearch by mutableStateOf(false)
@@ -223,9 +226,18 @@ class MainActivity : ComponentActivity() {
             val hidden = playerOpen && covered && share.opening?.fade != true
             val replacedTitles by titleReplacements.titles.collectAsStateWithLifecycle()
             val titlesOn by titleReplacements.enabled.collectAsStateWithLifecycle()
-            val videoTitles = remember { VideoTitles({ replacedTitles }, { titlesOn }, titleReplacements::request) }
+            val videoTitles = remember { VideoTitles(originalTitles, { replacedTitles }, { titlesOn }, titleReplacements::request) }
             val calm by account.calm.collectAsStateWithLifecycle()
-            CompositionLocalProvider(LocalPlayerShare provides share, LocalVideoTitles provides videoTitles, LocalCalm provides calm) {
+            val openChannel: (String) -> Unit = { id ->
+                if (dev.quietube.links.CHANNEL_ID.matches(id) || dev.quietube.links.VIDEO_ID.matches(id)) {
+                    if (playerOpen) sheet.settle(scope, false)
+                    if (entry?.arguments?.getString("channelKey") != id) nav.navigate("channel/$id")
+                }
+            }
+            val extracted = playbackCache.channelAvatars.collectAsStateWithLifecycle()
+            val resolved = artwork.images.collectAsStateWithLifecycle()
+            val avatars = remember(extracted, resolved) { derivedStateOf { extracted.value + resolved.value } }
+            CompositionLocalProvider(LocalArtwork provides artwork, LocalChannelAvatars provides avatars, LocalOpenChannel provides openChannel, LocalPlayerShare provides share, LocalVideoTitles provides videoTitles, LocalCalm provides calm) {
                 Box(Modifier.fillMaxSize().onSizeChanged { rootHeight = it.height }) {
                     AppNavigation(selectedTop, searchOpen, wideNavigation, selectTop, modifier = Modifier
                         .then(if (hidden) Modifier.clearAndSetSemantics {} else Modifier)
@@ -247,6 +259,15 @@ class MainActivity : ComponentActivity() {
                                     } }
                                     composable("account") { entry -> ScreenCard(entry, preview) { AccountDestination(nav, goSettings) } }
                                     composable("settings") { entry -> ScreenCard(entry, preview) { SettingsDestination(nav, settings) } }
+                                    composable("channel/{channelKey}") { page -> ScreenCard(page, preview) {
+                                        val id = requireNotNull(page.arguments?.getString("channelKey"))
+                                        val model = androidx.lifecycle.viewmodel.compose.viewModel<SearchViewModel>(page, factory = defaultViewModelProviderFactory)
+                                        val state by model.channel.collectAsStateWithLifecycle()
+                                        LaunchedEffect(model) { if (state.channel == null && state.error == null) model.loadChannel(id) }
+                                        ChannelScreen(state, { nav.popBackStack() }, { model.loadChannel(id) }, play,
+                                            { if (!playerCovers && nav.currentBackStackEntry == page) videos.prefetch(it) },
+                                            { if (!playerCovers && nav.currentBackStackEntry == page) thumbnails.submit(it) })
+                                    } }
                                     composable("search") { entry -> ScreenCard(entry, preview) { SearchDestination(nav, play, { playerCovers }) { searchExpanded = it } } }
                                 }
                                 // The mini player docks here, above the navigation bar.

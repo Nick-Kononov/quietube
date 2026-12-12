@@ -57,6 +57,36 @@ class SearchViewModel @Inject constructor(
     private val mutableState = MutableStateFlow(SearchState(draft = savedState["draft"] ?: savedState["query"] ?: ""))
     val state = mutableState.asStateFlow()
     val recent = history.queries.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val channelState = MutableStateFlow(ChannelState())
+    internal val channel = channelState.asStateFlow()
+    private suspend fun channelPage(key: String, current: ChannelState): Outcome<dev.quietube.data.ChannelPage> {
+        // TV tiles often omit the uploader. Reuse anonymous extraction without starting playback.
+        val id = current.channel?.id ?: if (dev.quietube.links.VIDEO_ID.matches(key)) {
+            when (val details = repository.playback("https://www.youtube.com/watch?v=$key")) {
+                is Outcome.Failure -> return details
+                is Outcome.Success -> details.value.video.channelId
+            }
+        } else key
+        if (id == null || !dev.quietube.links.CHANNEL_ID.matches(id)) return Outcome.Failure(VideoError.ContentUnavailable)
+        return repository.channel(id, current.next)
+    }
+    internal fun loadChannel(key: String) {
+        val current = channelState.value
+        if (current.loading || (current.channel != null && current.next == null)) return
+        channelState.value = current.copy(loading = true, error = null)
+        viewModelScope.launch {
+            channelState.value = when (val result = channelPage(key, current)) {
+                is Outcome.Failure -> current.copy(error = result.error)
+                is Outcome.Success -> {
+                    val page = result.value.videos
+                    val profile = result.value.channel ?: current.channel
+                    val uploads = page.videos.map { it.copy(channelAvatar = it.channelAvatar ?: profile?.avatarUrl) }
+                    val videos = (current.videos + uploads).distinctBy { it.url }
+                    ChannelState(profile, videos, page.continuation.takeIf { videos.size > current.videos.size })
+                }
+            }
+        }
+    }
     fun clearHistory() { viewModelScope.launch { history.clear() } }
     // Null until DataStore answers, so nothing is sent before a saved "off" is known.
     private val suggestionsSetting = history.suggestions.stateIn(viewModelScope, SharingStarted.Eagerly, null)

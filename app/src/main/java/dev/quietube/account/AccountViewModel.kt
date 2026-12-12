@@ -54,6 +54,8 @@ class AccountViewModel @Inject constructor(
     private val positions: ResumeDao,
     private val searchHistory: SearchHistory,
     private val thumbnails: ThumbnailPrefetcher,
+    private val originalTitles: dev.quietube.data.OriginalTitles,
+    private val artwork: dev.quietube.data.ChannelArtwork,
     private val appearancePreferences: AppearancePreferences,
     private val actions: YouTubeActions,
     private val thirdPartyPreferences: ThirdPartyPreferences,
@@ -212,6 +214,8 @@ class AccountViewModel @Inject constructor(
                 sessions.clear()
                 client.clear(); source.clear(); repository.clearLocalFeed()
                 positions.clear()
+                originalTitles.clear()
+                artwork.clear()
                 continueShortcut.remove()
                 withContext(Dispatchers.IO) {
                     SingletonImageLoader.get(context).memoryCache?.clear()

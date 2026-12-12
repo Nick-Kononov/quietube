@@ -11,6 +11,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -68,7 +70,7 @@ internal fun UpNextCard(next: UpNext, playNow: () -> Unit, cancel: () -> Unit, m
 /** A card's long-press menu: only actions that work without an account change. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun VideoMenu(video: Video, title: String, dismiss: () -> Unit) {
+internal fun VideoMenu(video: Video, title: String, play: () -> Unit, dismiss: () -> Unit) {
     val context = LocalContext.current
     val link = remember(video.url) { shareableLink(video.url) ?: video.url }
     ModalBottomSheet(onDismissRequest = dismiss) {
@@ -76,9 +78,16 @@ internal fun VideoMenu(video: Video, title: String, dismiss: () -> Unit) {
             Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
             if (video.channel.isNotBlank()) Text(video.channel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             // DeArrow replaced the title; the uploader's own stays one look away.
-            if (title != video.title) Text("Original title: ${video.title}", style = MaterialTheme.typography.bodySmall,
+            val original = uploaderTitle(video.url, video.title)
+            if (title != original) Text("Original title: $original", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         }
+        val open = LocalOpenChannel.current
+        ListItem(content = { Text("Open video") }, leadingContent = { Icon(Icons.Rounded.PlayArrow, null) },
+            modifier = Modifier.clickable(role = Role.Button) { dismiss(); play() })
+        val key = video.channelKey()
+        if (open != null && key != null) ListItem(content = { Text("Open channel") }, leadingContent = { Icon(Icons.Rounded.AccountCircle, null) },
+            modifier = Modifier.clickable(role = Role.Button) { dismiss(); open(key) })
         ListItem(content = { Text("Share") }, leadingContent = { Icon(Icons.Rounded.Share, null) }, modifier = Modifier.clickable(role = Role.Button) {
             context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link), null))
             dismiss()

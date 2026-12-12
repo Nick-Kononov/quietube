@@ -496,6 +496,7 @@ private fun PlayerDetails(state: PlaybackState, connectionError: Boolean, commen
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { stateDescription = if (detailsExpanded) "Expanded" else "Collapsed" }
             .clickable(role = Role.Button, onClick = toggleDetails).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            state.video?.let { ChannelButton(it) }
             Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                 Text(state.video?.let { displayTitle(it.url, it.title) } ?: "Choose a video from search", style = MaterialTheme.typography.titleMedium, maxLines = 2,
                     overflow = TextOverflow.Ellipsis)

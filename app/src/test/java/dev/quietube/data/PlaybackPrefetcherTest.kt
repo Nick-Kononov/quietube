@@ -19,6 +19,18 @@ class PlaybackPrefetcherTest {
     // Workers run in backgroundScope, which runCurrent() drives but advanceUntilIdle() does not.
     private fun TestScope.prefetcher(source: Source) = PlaybackPrefetcher(source, { wifi }, backgroundScope) { now }
 
+    @Test fun visibleTileGetsUploaderImageWithoutAnotherLookup() = runTest {
+        val avatar = "https://yt3.ggpht.com/example"
+        val source = Source { url ->
+            val item = details(url)
+            Outcome.Success(item.copy(video = item.video.copy(channelAvatar = avatar)))
+        }
+        val cache = prefetcher(source)
+        cache.visible(listOf("a")); runCurrent()
+        assertEquals(mapOf("a" to avatar), cache.channelAvatars.value)
+        assertEquals(listOf("a"), source.calls)
+    }
+
     @Test fun tapReusesInFlightPrefetch() = runTest {
         val source = Source { delay(1_000); Outcome.Success(details(it)) }
         val cache = prefetcher(source)

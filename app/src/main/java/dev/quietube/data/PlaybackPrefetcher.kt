@@ -9,6 +9,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 @Singleton
 class NetworkStatus @Inject constructor(@ApplicationContext private val context: Context) {
@@ -36,6 +39,8 @@ class PlaybackPrefetcher(
     @Inject constructor(source: AnonymousSource, network: NetworkStatus) : this(source, network::onUnmeteredWifi)
 
     private class Entry(val result: Deferred<Outcome<PlaybackDetails>>, val createdAt: Long)
+    private val avatars = MutableStateFlow<Map<String, String>>(emptyMap())
+    internal val channelAvatars = avatars.asStateFlow()
     private val lock = Any()
     private val entries = object : LinkedHashMap<String, Entry>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>) = size > MAX_ENTRIES
@@ -87,7 +92,14 @@ class PlaybackPrefetcher(
     }
     private fun freshLocked(url: String): Entry? = entries[url]?.takeIf { clock() - it.createdAt < TTL_MS }
     private fun startLocked(url: String): Entry =
-        Entry(scope.async { source.playback(url) }, clock()).also { entries[url] = it }
+        Entry(scope.async {
+            val result = source.playback(url)
+            // TV tiles often lack artwork. Reuse the public uploader image from an existing extraction.
+            if (result is Outcome.Success) result.value.video.channelAvatar?.let { avatar ->
+                avatars.update { ((it - url) + (url to avatar)).entries.toList().takeLast(MAX_ENTRIES).associate { it.toPair() } }
+            }
+            result
+        }, clock()).also { entries[url] = it }
 
     companion object {
         /** Signed stream URLs last about six hours; stay well inside that. */

@@ -47,8 +47,7 @@ fun SearchScreen(state: SearchState, recent: List<String>, edit: (String) -> Uni
     // The bar only hides over results; while editing it must not swallow the suggestion list's scrolling.
     val scroll = TopAppBarDefaults.enterAlwaysScrollBehavior(canScroll = { !editing })
     if (!editing) {
-        PrefetchVisibleVideos(list, prefetch)
-        PrefetchVisibleThumbnails(list, state.videos, thumbnailPrefetch)
+        PrefetchVisibleVideos(list, state.videos, prefetch, thumbnailPrefetch)
     }
     LaunchedEffect(text) { snapshotFlow { text.text.toString() }.collect(edit) }
     SideEffect { expandedChange(editing) }
