@@ -81,6 +81,7 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
     @Inject lateinit var artwork: dev.quietube.data.ChannelArtwork
     @Inject lateinit var thumbnails: ThumbnailPrefetcher
+    @Inject lateinit var originalTitles: dev.quietube.data.OriginalTitles
     @Inject lateinit var titleReplacements: TitleReplacements
     @Inject lateinit var videos: VideoRepository
     @Inject lateinit var playbackCache: dev.quietube.data.PlaybackPrefetcher
@@ -225,7 +226,7 @@ class MainActivity : ComponentActivity() {
             val hidden = playerOpen && covered && share.opening?.fade != true
             val replacedTitles by titleReplacements.titles.collectAsStateWithLifecycle()
             val titlesOn by titleReplacements.enabled.collectAsStateWithLifecycle()
-            val videoTitles = remember { VideoTitles({ replacedTitles }, { titlesOn }, titleReplacements::request) }
+            val videoTitles = remember { VideoTitles(originalTitles, { replacedTitles }, { titlesOn }, titleReplacements::request) }
             val calm by account.calm.collectAsStateWithLifecycle()
             val openChannel: (String) -> Unit = { id ->
                 if (dev.quietube.links.CHANNEL_ID.matches(id) || dev.quietube.links.VIDEO_ID.matches(id)) {

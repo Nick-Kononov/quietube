@@ -1,23 +1,37 @@
 package dev.quietube.ui
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.*
+import dev.quietube.data.OriginalTitles
 import dev.quietube.links.videoId
 
-/** DeArrow's replacement titles; reading [replacements] or [enabled] in composition follows their changes. */
 @Stable
-internal class VideoTitles(val replacements: () -> Map<String, String>, val enabled: () -> Boolean, val request: (String) -> Unit)
+internal class VideoTitles(val originals: OriginalTitles, val replacements: () -> Map<String, String>, val enabled: () -> Boolean, val request: (String) -> Unit)
 
 internal val LocalVideoTitles = staticCompositionLocalOf<VideoTitles?> { null }
 
-/** The title to show for [url]: DeArrow's while it's on and has a trusted one, otherwise [original]. */
 @Composable
-internal fun displayTitle(url: String?, original: String): String {
-    val titles = LocalVideoTitles.current ?: return original
-    val id = videoId(url) ?: return original
+internal fun uploaderTitle(url: String?, fallback: String): String {
+    val source = LocalVideoTitles.current?.originals ?: return fallback
+    val id = videoId(url) ?: return fallback
+    var title by remember(source, id) { mutableStateOf(source.cached(id)) }
+    LaunchedEffect(source, id) { title = source.get(id) }
+    return title ?: fallback
+}
+
+// A translated community title shouldn't undo a restored original in another writing system.
+internal fun preferredTitle(original: String, replacement: String?): String {
+    if (replacement == null) return original
+    fun script(title: String) = title.filter(Char::isLetter).groupingBy { Character.UnicodeScript.of(it.code) }.eachCount().maxByOrNull { it.value }?.key
+    return replacement.takeIf { script(original) == script(it) } ?: original
+}
+
+@Composable
+internal fun displayTitle(url: String?, fallback: String): String {
+    val titles = LocalVideoTitles.current ?: return fallback
+    val id = videoId(url) ?: return fallback
+    val original = uploaderTitle(url, fallback)
     val on = titles.enabled()
     LaunchedEffect(id, on) { if (on) titles.request(id) }
-    return if (on) titles.replacements()[id] ?: original else original
+    val replacement = if (on) titles.replacements()[id] else null
+    return remember(original, replacement) { preferredTitle(original, replacement) }
 }

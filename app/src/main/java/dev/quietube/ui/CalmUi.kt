@@ -78,7 +78,8 @@ internal fun VideoMenu(video: Video, title: String, play: () -> Unit, dismiss: (
             Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
             if (video.channel.isNotBlank()) Text(video.channel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             // DeArrow replaced the title; the uploader's own stays one look away.
-            if (title != video.title) Text("Original title: ${video.title}", style = MaterialTheme.typography.bodySmall,
+            val original = uploaderTitle(video.url, video.title)
+            if (title != original) Text("Original title: $original", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         }
         val open = LocalOpenChannel.current

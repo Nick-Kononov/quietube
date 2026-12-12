@@ -17,6 +17,9 @@ YouTube session encrypted on the device. On the home screen the app is named
   `MediaSessionService`, so notification, lock-screen and Bluetooth controls
   work. Quality is chosen by connection (1080p on Wi-Fi, 720p otherwise) and
   can be overridden. Live streams play over HLS.
+- **Original video titles**: Quietube prefers the uploader’s title when
+  YouTube offers a translation. If the original is unavailable, the title
+  from the feed or player stays visible.
 - **Picture-in-picture, mini player and fullscreen**, with local resume
   positions stored in Room. Drag the player down into the mini player (or use
   Back) and up again; a card's thumbnail flies into the player as it opens.
@@ -64,6 +67,9 @@ YouTube session encrypted on the device. On the home screen the app is named
 - The authenticated HTTP client sends credentials only to `www.youtube.com`
   and does not follow redirects. Cookies and authorization headers are never
   logged.
+- To check original titles, Quietube sends clean watch links to YouTube’s
+  public oEmbed endpoint without account credentials. The title lookup cache
+  stays in memory and clears on sign-out.
 - Signed stream URLs stay in memory only.
 - Signing out deletes the session, its key, caches, local resume data and
   search history.
@@ -99,7 +105,7 @@ image addresses under hashed video IDs for reuse within 24 hours. Signing
 out clears this index and the images.
 
 On unmetered Wi-Fi, Quietube looks up missing channel images up to five cards
-ahead and preloads thumbnails and icons two cards ahead and one behind.
+ahead and preloads titles, thumbnails and icons two cards ahead and one behind.
 Video buffering uses a white circular spinner. Other loading indicators
 remain Expressive.
 

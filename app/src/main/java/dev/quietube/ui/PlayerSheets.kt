@@ -73,7 +73,7 @@ internal fun DescriptionSheet(state: PlaybackState, engagement: EngagementState,
             val title = state.video?.let { displayTitle(it.url, it.title) }
             Text(title ?: "Video details", style = MaterialTheme.typography.titleLarge)
             // DeArrow replaced the title; the uploader's own stays one look away.
-            state.video?.title?.takeIf { title != null && it != title }?.let {
+            state.video?.let { uploaderTitle(it.url, it.title) }?.takeIf { title != null && it != title }?.let {
                 SelectionContainer { Text("Original title: $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             snackbar?.let { SnackbarHost(it) }

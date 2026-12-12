@@ -38,6 +38,7 @@ class PlaybackService : MediaSessionService() {
     @Inject lateinit var http: OkHttpClient
     @Inject lateinit var history: HistoryReporter
     @Inject lateinit var network: NetworkStatus
+    @Inject lateinit var originalTitles: OriginalTitles
     @Inject lateinit var sponsorBlock: SponsorBlock
     @Inject lateinit var thirdParty: ThirdPartyPreferences
     @Inject lateinit var calm: CalmPreferences
@@ -201,6 +202,7 @@ class PlaybackService : MediaSessionService() {
         if (segments.url != url) { segmentsJob?.cancel(); segments = SegmentsFor(url, emptyList()); unskipped.clear() }
         store.mutable.value = PlaybackState(video = details?.video ?: Video(url, "Loading video…", "", null, -1, -1, null), resolving = true)
         resolution = scope.launch {
+            videoId(url)?.let { id -> launch { originalTitles.get(id) } }
             when (val result = repository.playback(url)) {
                 is Outcome.Failure -> store.mutable.update { it.copy(resolving = false, error = result.error) }
                 is Outcome.Success -> {
@@ -221,7 +223,7 @@ class PlaybackService : MediaSessionService() {
             store.mutable.update { it.copy(resolving = false, error = VideoError.ContentUnavailable) }
             return
         }
-        val metadata = MediaMetadata.Builder().setTitle(value.video.title).setArtist(value.video.channel)
+        val metadata = MediaMetadata.Builder().setTitle(videoId(value.video.url)?.let(originalTitles::cached) ?: value.video.title).setArtist(value.video.channel)
             .setArtworkUri(value.video.thumbnailUrl?.let(Uri::parse)).build()
         fun source(variant: StreamVariant, id: String): MediaSource = sources.createMediaSource(
             MediaItem.Builder().setMediaId(id).setUri(variant.url).setMimeType(variant.mimeType)
@@ -321,7 +323,7 @@ class PlaybackService : MediaSessionService() {
         if (current.video.isLive || player.currentMediaItem?.mediaId != current.video.url || player.playbackState == Player.STATE_IDLE) return null
         // Room keeps where playback really is, so a finished video still shows as watched; starting it again begins at 0.
         val position = savedPosition(player.currentPosition, player.duration)
-        continueShortcut.saved(current.video.url, current.video.title, resumablePosition(position, player.duration))
+        continueShortcut.saved(current.video.url, videoId(current.video.url)?.let(originalTitles::cached) ?: current.video.title, resumablePosition(position, player.duration))
         return scope.launch(positionWriter) {
             positions.save(ResumePosition(current.video.url, position, System.currentTimeMillis()))
         }

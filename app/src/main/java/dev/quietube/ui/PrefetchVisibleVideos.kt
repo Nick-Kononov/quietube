@@ -9,6 +9,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalDensity
 import dev.quietube.data.Video
+import dev.quietube.links.videoId
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -31,7 +32,9 @@ internal fun PrefetchVisibleVideos(state: LazyListState, videos: List<Video>, pr
     val avatarSize = with(LocalDensity.current) { 48.dp.roundToPx() }
     val avatars = LocalChannelAvatars.current
     val artwork = LocalArtwork.current
-    LaunchedEffect(state, padding, avatarSize, avatars, artwork) {
+    val titles = LocalVideoTitles.current?.originals
+    LaunchedEffect(state, padding, avatarSize, avatars, artwork, titles) {
+        val titleLookups = mutableMapOf<String, Job>()
         val lookups = mutableMapOf<String, Job>()
         var previous: List<String>? = null
         snapshotFlow {
@@ -44,6 +47,11 @@ internal fun PrefetchVisibleVideos(state: LazyListState, videos: List<Video>, pr
             if (artwork != null) {
                 lookups.keys.filter { it !in upcoming && it !in urls }.forEach { lookups.remove(it)?.cancel() }
                 upcoming.forEach { url -> lookups.getOrPut(url) { launch { artwork.resolve(url, speculative = true) } } }
+            }
+            if (titles != null) {
+                val nearby = nearbyVideos(items, urls).map { it.url }
+                titleLookups.keys.filter { it !in nearby && it !in urls }.forEach { titleLookups.remove(it)?.cancel() }
+                nearby.forEach { url -> videoId(url)?.let { id -> titleLookups.getOrPut(url) { launch { titles.get(id, speculative = true) } } } }
             }
             if (previous != urls) {
                 playback(urls)

@@ -1570,3 +1570,29 @@ Temporary timing probes on the phone measured Coil success callbacks on 43
 Home cards across four pages. No icon finished more than 8 ms after its
 cover in that run. A first encounter with an uncached TV card can still need
 an extra network round trip. The probes were removed after measurement.
+
+## Prefer the uploader's title over YouTube translations
+
+The TV feed and the extractor ask for English metadata. On a public Russian
+upload, YouTube's English watch response supplied an English title while
+oEmbed still had the Russian one. Changing the whole client to Russian would
+also translate some English uploads and change the labels used to parse
+views and dates.
+
+Cards, Up next, the player, mini player and details now use the public
+oEmbed title when available. A lookup sends only a clean watch URL and
+format to YouTube with no credentials or redirects. There are at most
+three concurrent requests, a four-second timeout and a 16 KiB response
+limit. Rate limiting pauses requests for ten minutes. The in-memory cache
+holds up to 300 results for an hour and is dropped on sign-out. Unmetered
+Wi-Fi also warms titles for the same nearby cards as the covers.
+
+A missing or blocked embed leaves YouTube's existing title in place.
+Playback starts without waiting. Notification metadata uses the original
+when already resolved at preparation time, as does Continue watching when
+saving. DeArrow remains optional. A replacement in a different dominant
+writing system is skipped so an English suggestion can't undo a Russian
+title. This check can't distinguish two languages that share a script.
+
+Bumped versionCode from 24 to 25 and versionName to 0.8.0 for channel pages
+and original titles.

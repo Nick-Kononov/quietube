@@ -36,7 +36,7 @@ internal class ThumbnailQueue(private val allowed: () -> Boolean, private val en
     }
 }
 
-private fun nearby(videos: List<Video>, visibleUrls: List<String>): List<Video> {
+internal fun nearbyVideos(videos: List<Video>, visibleUrls: List<String>): List<Video> {
     val visible = visibleUrls.toSet()
     val first = videos.indexOfFirst { it.url in visible }
     if (first < 0) return emptyList()
@@ -55,7 +55,7 @@ internal fun artworkLookAhead(videos: List<Video>, visibleUrls: List<String>, av
 internal fun thumbnailLookAhead(videos: List<Video>, visibleUrls: List<String>, width: Int, avatarSize: Int = 0,
     avatars: Map<String, String> = emptyMap()): List<ThumbnailRequest> {
     if (width <= 0) return emptyList()
-    return nearby(videos, visibleUrls).flatMap { video ->
+    return nearbyVideos(videos, visibleUrls).flatMap { video ->
         val cover = highResThumbnail(video.url) ?: video.thumbnailUrl
         val avatar = video.channelAvatar ?: avatars[video.url]
         listOfNotNull(cover?.let { ThumbnailRequest(it, width, (width*9/16).coerceAtLeast(1)) },
