@@ -1471,3 +1471,5 @@ watched videos appeared at the top of Library → History, no sync warning
 appeared, a finished video was saved at its end and showed "100 percent
 watched", and reopening it started from the beginning. Progress bars still
 update when a list loads, not live while you watch, as before.
+
+Bumped versionCode from 23 to 24 and versionName to 0.7.1.
