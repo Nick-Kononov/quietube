@@ -60,5 +60,6 @@ class DefaultVideoRepository @Inject constructor(
     fun clearLocalFeed() = synchronized(local) { local.clear() }
 }
 
+// Older builds saved finished videos as 0; YouTube's own progress is the better guess then.
 internal fun withWatchProgress(video: Video, localPosition: Long?): Video =
-    if (localPosition == null) video else video.copy(resumePositionMs = localPosition)
+    if (localPosition == null || (localPosition == 0L && video.resumePositionMs != null)) video else video.copy(resumePositionMs = localPosition)

@@ -31,6 +31,7 @@ object ResumeModule {
     @Provides fun dao(database: ResumeDatabase): ResumeDao = database.positions()
 }
 
+internal fun savedPosition(position: Long, duration: Long): Long = position.coerceAtLeast(0).let { if (duration > 0) it.coerceAtMost(duration) else it }
 internal fun resumablePosition(position: Long, duration: Long): Long =
     if (position < 0 || (duration > 0 && position >= duration - 5_000)) 0 else position
 

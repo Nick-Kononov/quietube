@@ -1433,3 +1433,41 @@ being off. On the phone I checked suggestions while typing, picking one,
 results with the bar hiding on scroll, editing again (suggestions shown),
 Back from the field to the results to Home, and no suggestions while the
 setting was off.
+
+## Watch history sync and finished-video progress
+
+Videos watched in the app stopped appearing in YouTube History. With a TV
+(device-code) session, the player showed "Watch sync unavailable
+(ExtractionBroken)". YouTube now answers a TV `player` request with no
+signature timestamp as `UNPLAYABLE`, reason "The page needs to be reloaded",
+and leaves out `playbackTracking`, so there were no tracking URLs to report
+to. A temporary debug log of the response's structure (keys, status and
+tracking host and path only, no query strings or credentials) showed this; the
+log was removed. Sending the timestamp alone, the Cobalt user agent, or
+yt-dlp's pinned client version made no difference. What works is the player
+script's timestamp with the TV variant's "001" suffix (yt-dlp's
+`FORCE_STS_SUFFIX`): 20795 becomes 20795001.
+
+TV `player` requests now carry `playbackContext.contentPlaybackContext` with
+that timestamp (`tvSignatureTimestamp`). NewPipe reads the timestamp from
+YouTube's public player script through the cookie-less extractor client, and
+caches it, so no credentials, host or allow-list change is involved; the video
+ID is the only input. If the timestamp can't be read, the request goes out as
+before. Not checked: cookie (WEB) sessions, which use a different client.
+
+Sync failures now say what happened in words instead of an error name, for
+example "This video won't appear in your YouTube history (couldn't reach
+YouTube). Playback continues."
+
+Finished videos lost their progress bar. A finished video was saved to Room as
+0 so it would restart, and that local 0 also replaced YouTube's own "100%".
+Room now keeps the real position, clamped to the duration. Starting playback
+still turns a near-end position into 0, and the Continue watching shortcut
+still gets 0 for a finished video. A local 0 no longer hides progress YouTube
+reports, which also repairs rows saved by older builds.
+
+On the phone (TV session): the `player` response included tracking again, two
+watched videos appeared at the top of Library → History, no sync warning
+appeared, a finished video was saved at its end and showed "100 percent
+watched", and reopening it started from the beginning. Progress bars still
+update when a list loads, not live while you watch, as before.

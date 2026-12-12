@@ -319,8 +319,9 @@ class PlaybackService : MediaSessionService() {
     private fun savePosition(): Job? {
         val current = details ?: return null
         if (current.video.isLive || player.currentMediaItem?.mediaId != current.video.url || player.playbackState == Player.STATE_IDLE) return null
-        val position = resumablePosition(player.currentPosition, player.duration)
-        continueShortcut.saved(current.video.url, current.video.title, position)
+        // Room keeps where playback really is, so a finished video still shows as watched; starting it again begins at 0.
+        val position = savedPosition(player.currentPosition, player.duration)
+        continueShortcut.saved(current.video.url, current.video.title, resumablePosition(position, player.duration))
         return scope.launch(positionWriter) {
             positions.save(ResumePosition(current.video.url, position, System.currentTimeMillis()))
         }

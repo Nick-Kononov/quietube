@@ -22,6 +22,7 @@ import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.search.SearchExtractor.NothingFoundException
 import org.schabi.newpipe.extractor.search.SearchInfo
+import org.schabi.newpipe.extractor.services.youtube.YoutubeJavaScriptPlayerManager
 import org.schabi.newpipe.extractor.stream.AudioTrackType
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.Stream
@@ -151,6 +152,13 @@ class NewPipeAnonymousSource @Inject constructor(private val downloader: Extract
             cleanSuggestions(service.suggestionExtractor.suggestionList(key)).also { synchronized(suggestionCache) { suggestionCache[key] = it } }
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { emptyList() }
+    }
+
+    // Reads YouTube's public player script without cookies; NewPipe caches it, so this is usually free.
+    override suspend fun signatureTimestamp(videoId: String): Int? = withContext(Dispatchers.IO) {
+        try { service; YoutubeJavaScriptPlayerManager.getSignatureTimestamp(videoId) }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { null }
     }
 
     override suspend fun search(query: String, continuation: Continuation?): Outcome<VideoPage> = withContext(Dispatchers.IO) {

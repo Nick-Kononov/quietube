@@ -11,6 +11,7 @@ import dev.quietube.account.InnerTubeClient
 import dev.quietube.account.accountJson
 import dev.quietube.account.str
 import dev.quietube.account.await
+import dev.quietube.data.AnonymousSource
 import dev.quietube.data.VideoError
 import javax.inject.Inject
 import javax.inject.Qualifier
@@ -44,8 +45,14 @@ internal fun allowedTvDestination(scheme: String, host: String, path: String): B
     (path == "/tv" || path.startsWith("/s/") || path in setOf("/o/oauth2/device/code", "/o/oauth2/token") || path.startsWith("/youtubei/v1/") || path in STATS_PATHS)
 internal val STATS_PATHS = setOf("/api/stats/playback", "/api/stats/watchtime")
 
+/**
+ * Without the player script's timestamp, carrying the TV variant's "001" suffix, a TV `player` response is UNPLAYABLE
+ * ("The page needs to be reloaded") and has no tracking URLs, so watch history can't be reported.
+ */
+internal fun tvSignatureTimestamp(sts: Int): Long = (if (sts >= 100_000) sts / 1000L else sts.toLong()) * 1000 + 1
 @Singleton
-class TvOAuthClient @Inject constructor(@TvHttp private val http: OkHttpClient, private val sessions: EncryptedSessionStore) {
+class TvOAuthClient @Inject constructor(@TvHttp private val http: OkHttpClient, private val sessions: EncryptedSessionStore,
+    private val anonymous: AnonymousSource) {
     private val browseMutex = Mutex()
     private var lastBrowse = 0L
     private var contextAt = 0L
@@ -134,6 +141,7 @@ class TvOAuthClient @Inject constructor(@TvHttp private val http: OkHttpClient, 
     }
     private suspend fun requestApi(endpoint: String, payload: JsonObject, session: DeviceSession): JsonObject {
         require(endpoint in InnerTubeClient.ENDPOINTS)
+        val sts = if (endpoint == "player") payload.str("videoId")?.let { anonymous.signatureTimestamp(it) } else null
         val body = buildJsonObject {
             payload.forEach { (key, value) -> put(key, value) }
             put("context", buildJsonObject {
@@ -145,6 +153,9 @@ class TvOAuthClient @Inject constructor(@TvHttp private val http: OkHttpClient, 
                 }); put("user", buildJsonObject { put("enableSafetyMode", false); put("lockedSafetyMode", false) })
             })
             put("racyCheckOk", true); put("contentCheckOk", true)
+            if (sts != null) put("playbackContext", buildJsonObject {
+                put("contentPlaybackContext", buildJsonObject { put("html5Preference", "HTML5_PREF_WANTS"); put("signatureTimestamp", tvSignatureTimestamp(sts)) })
+            })
         }
         val result = post("/youtubei/v1/$endpoint?prettyPrint=false", body, session.accessToken)
         if ((result["responseContext"] as? JsonObject)?.get("mainAppWebResponseContext")?.jsonObject?.get("loggedOut") == JsonPrimitive(true))

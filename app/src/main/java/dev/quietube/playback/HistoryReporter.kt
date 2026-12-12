@@ -33,6 +33,15 @@ class WatchedIntervals {
     fun drain(): List<WatchSegment> = intervals.toList().also { intervals.clear() }
     fun clear() { previous = null; intervals.clear() }
 }
+internal fun watchSyncMessage(error: VideoError, started: Boolean): String {
+    val reason = when (error) {
+        VideoError.AuthExpired -> "sign in again to sync"
+        VideoError.RateLimited -> "YouTube is limiting requests"
+        VideoError.Network -> "couldn't reach YouTube"
+        else -> "YouTube didn't accept this playback"
+    }
+    return (if (started) "Your YouTube history may not include all of this video" else "This video won't appear in your YouTube history") + " ($reason). Playback continues."
+}
 class HistoryReporter @Inject constructor(private val repository: VideoRepository, private val sessions: EncryptedSessionStore,
     private val preferences: SyncPreferences, private val store: PlaybackStateStore) {
     private val samples = Channel<WatchSample>(128)
@@ -51,7 +60,7 @@ class HistoryReporter @Inject constructor(private val repository: VideoRepositor
                 if (ticket == null || segments.isEmpty()) return
                 when (val result = repository.reportWatch(ticket!!, segments, sample.position)) {
                     is Outcome.Success -> Unit
-                    is Outcome.Failure -> message(sample, "Watch sync not confirmed (${result.error}); playback continues.")
+                    is Outcome.Failure -> message(sample, watchSyncMessage(result.error, started = true))
                 }
                 sentAt = sample.elapsed
             }
@@ -70,7 +79,7 @@ class HistoryReporter @Inject constructor(private val repository: VideoRepositor
                 if (ticket == null && sample.playing && sample.elapsed >= retryAt) {
                     when (val result = repository.startWatch(sample.url, sample.position)) {
                         is Outcome.Success -> { ticket = result.value }
-                        is Outcome.Failure -> { retryAt = sample.elapsed+60_000; message(sample, "Watch sync unavailable (${result.error}); playback continues.") }
+                        is Outcome.Failure -> { retryAt = sample.elapsed+60_000; message(sample, watchSyncMessage(result.error, started = false)) }
                     }
                 }
                 if (ticket != null && (sample.elapsed-sentAt >= 30_000 || !sample.playing || sample.discontinuity)) flush(sample)

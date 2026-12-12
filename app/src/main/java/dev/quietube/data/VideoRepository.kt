@@ -66,6 +66,8 @@ interface AnonymousSource {
     suspend fun playback(url: String): Outcome<PlaybackDetails>
     suspend fun search(query: String, continuation: Continuation? = null): Outcome<VideoPage>
     suspend fun suggestions(query: String): List<String> = emptyList()
+    /** The current player script's signature timestamp; null when it can't be read. */
+    suspend fun signatureTimestamp(videoId: String): Int? = null
 }
 
 /** Credentials never enter AnonymousSource. */
