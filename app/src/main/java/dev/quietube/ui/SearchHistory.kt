@@ -29,6 +29,9 @@ interface RecentSearches {
     val queries: Flow<List<String>>
     suspend fun add(query: String)
     suspend fun clear()
+    /** Whether typed text is sent to YouTube for autocomplete. */
+    val suggestions: Flow<Boolean> get() = flowOf(true)
+    suspend fun suggestions(enabled: Boolean) {}
 }
 
 @Module
@@ -40,7 +43,11 @@ abstract class SearchHistoryModule {
 @Singleton
 class SearchHistory @Inject constructor(@ApplicationContext private val context: Context) : RecentSearches {
     private val key = stringPreferencesKey("queries")
-    override val queries = context.searchHistory.data.catch { if (it is IOException) emit(emptyPreferences()) else throw it }.map { decodeSearchHistory(it[key]) }
+    private val suggestionsKey = booleanPreferencesKey("suggestions")
+    private val data = context.searchHistory.data.catch { if (it is IOException) emit(emptyPreferences()) else throw it }
+    override val queries = data.map { decodeSearchHistory(it[key]) }
+    override val suggestions = data.map { it[suggestionsKey] ?: true }.distinctUntilChanged()
+    override suspend fun suggestions(enabled: Boolean) { context.searchHistory.edit { it[suggestionsKey] = enabled } }
     override suspend fun add(query: String) { context.searchHistory.edit { it[key] = JsonArray(recentSearches(decodeSearchHistory(it[key]), query).map(::JsonPrimitive)).toString() } }
-    override suspend fun clear() { context.searchHistory.edit { it.clear() } }
+    override suspend fun clear() { context.searchHistory.edit { it.remove(key) } }
 }

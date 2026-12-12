@@ -9,8 +9,11 @@ import dev.quietube.data.Outcome
 import dev.quietube.data.Video
 import dev.quietube.data.VideoError
 import dev.quietube.data.VideoRepository
+import dev.quietube.data.suggestionQuery
+import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,7 +32,21 @@ data class SearchState(
     val suggestion: String? = null,
     val partial: Boolean = false,
     val hasMore: Boolean = false,
+    val suggestions: List<String> = emptyList(),
 )
+
+/** A row under the search field: a past search, or a query to run (YouTube's suggestion or the typed text). */
+internal data class SearchEntry(val text: String, val recent: Boolean)
+/** Ten rows fit above the keyboard on most phones; the rest of the history is still matched while typing. */
+internal const val SEARCH_ENTRY_LIMIT = 10
+internal fun searchEntries(draft: String, recent: List<String>, suggestions: List<String>): List<SearchEntry> {
+    val typed = draft.trim()
+    if (typed.isEmpty()) return recent.take(SEARCH_ENTRY_LIMIT).map { SearchEntry(it, true) }
+    val seen = HashSet<String>()
+    val past = recent.filter { it.contains(typed, ignoreCase = true) }.take(3).filter { seen.add(it.lowercase(Locale.ROOT)) }.map { SearchEntry(it, true) }
+    val remote = suggestions.filter { seen.add(it.lowercase(Locale.ROOT)) }.map { SearchEntry(it, false) }
+    return ((if (typed.lowercase(Locale.ROOT) in seen) emptyList() else listOf(SearchEntry(typed, false))) + past + remote).take(SEARCH_ENTRY_LIMIT)
+}
 
 @HiltViewModel
 class SearchViewModel @Inject constructor(
@@ -41,19 +58,42 @@ class SearchViewModel @Inject constructor(
     val state = mutableState.asStateFlow()
     val recent = history.queries.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     fun clearHistory() { viewModelScope.launch { history.clear() } }
+    // Null until DataStore answers, so nothing is sent before a saved "off" is known.
+    private val suggestionsSetting = history.suggestions.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val suggestionsEnabled = history.suggestions.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    fun suggestions(enabled: Boolean) { viewModelScope.launch { history.suggestions(enabled) } }
     private var cursor: Continuation? = null
     private var request: Job? = null
+    private var suggest: Job? = null
     init {
         val draft = mutableState.value.draft
         savedState.get<String>("query")?.takeIf(String::isNotBlank)?.let { performSearch(it, record = false); edit(draft) }
     }
 
-    fun edit(value: String) { val draft = value.take(500); savedState["draft"] = draft; mutableState.update { it.copy(draft = draft) } }
+    fun edit(value: String) = edit(value, reopened = false)
+    /** Editing a searched query again: YouTube already has that text, so suggest for it too. */
+    fun reopen() = edit(mutableState.value.draft, reopened = true)
+    private fun edit(value: String, reopened: Boolean) {
+        val draft = value.take(500); savedState["draft"] = draft
+        suggest?.cancel()
+        val query = suggestionQuery(draft)
+        val current = mutableState.value
+        // The text a submitted search writes back into the field is not a new draft; skip it unless editing starts again.
+        if (query == null || suggestionsSetting.value != true || (!reopened && current.searched && draft.trim() == current.query)) {
+            mutableState.update { it.copy(draft = draft, suggestions = emptyList()) }; return
+        }
+        mutableState.update { it.copy(draft = draft) }
+        suggest = viewModelScope.launch {
+            delay(250)
+            val values = repository.suggestions(query)
+            mutableState.update { if (suggestionQuery(it.draft) == query) it.copy(suggestions = values) else it }
+        }
+    }
     fun search(value: String = mutableState.value.draft) = performSearch(value, record = true)
     private fun performSearch(value: String, record: Boolean) {
         val query = value.trim().take(500)
         if (query.isEmpty()) return
-        request?.cancel()
+        request?.cancel(); suggest?.cancel()
         cursor = null
         savedState["query"] = query
         savedState["draft"] = query

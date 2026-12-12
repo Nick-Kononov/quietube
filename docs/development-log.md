@@ -1390,3 +1390,46 @@ filter already did. Unit tests cover both cases. On the phone, Home started
 with videos and Library → Playlists still listed playlists. The removed card
 could not be checked again because Home's recommendations changed after the
 reinstall.
+
+## Search: suggestions and a calmer screen
+
+Search had no autocomplete, and its Material search bar looked unlike the rest
+of the app. Expanded, it was a grey sheet with black list rows and a divider.
+Collapsed, it was a floating pill instead of the top bar used by Home and
+Library.
+
+Search now uses the same `Scaffold` and `TopAppBar` as the feeds. The field
+sits in the title slot, the list uses the app background, and on the results
+page the bar hides on scroll like Home's. Opening Search still starts in the
+field. Back closes the field and returns to the results it came from, or
+leaves Search if nothing was searched. Each row has an arrow that puts its
+text in the field for editing.
+
+Suggestions come from YouTube's autocomplete through NewPipeExtractor's
+`suggestionList`, on the same cookie-less extractor client as anonymous
+search, so no new dependency or host is involved. Privacy notes:
+
+- What you type is sent to YouTube without the account, 250 ms after you stop
+  typing, trimmed and capped at 100 characters. Results are cached for the
+  last 50 queries.
+- The text a submitted search writes back into the field is not sent again.
+  It is sent only when you start editing that query again, and YouTube
+  already has it from the search.
+- Settings → Search → "Search suggestions" is on by default, because this is
+  YouTube itself and not a third party. The setting is stored with search
+  history. Clearing history, including on sign-out, keeps the setting.
+  Nothing is sent until the saved setting has loaded.
+
+The list under the field shows at most 10 rows: up to 10 recent searches when
+the field is empty, or the typed text, up to 3 matching recent searches and
+then suggestions. It scrolls when it doesn't fit above the keyboard. At first
+it couldn't scroll: the results page's hide-on-scroll top bar behaviour was
+installed on the whole screen, and while editing, with no bar attached, it
+took every scroll gesture. It now runs only over results.
+
+Unit tests cover merging recent searches with suggestions, cleaning the
+suggestions, the debounce, not re-sending a submitted query, and the setting
+being off. On the phone I checked suggestions while typing, picking one,
+results with the bar hiding on scroll, editing again (suggestions shown),
+Back from the field to the results to Home, and no suggestions while the
+setting was off.

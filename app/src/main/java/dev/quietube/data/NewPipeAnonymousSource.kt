@@ -2,6 +2,7 @@ package dev.quietube.data
 
 import dev.quietube.links.PLAYLIST_ID
 import java.io.IOException
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -139,6 +140,19 @@ class NewPipeAnonymousSource @Inject constructor(private val downloader: Extract
         catch (e: Exception) { Outcome.Failure(mapExtractorError(e)) }
     }
 
+    private val suggestionCache = object : LinkedHashMap<String, List<String>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<String>>?) = size > 50
+    }
+    // Anonymous, like search: the cookie-less extractor client sends only the typed text.
+    override suspend fun suggestions(query: String): List<String> = withContext(Dispatchers.IO) {
+        val key = suggestionQuery(query) ?: return@withContext emptyList()
+        synchronized(suggestionCache) { suggestionCache[key] }?.let { return@withContext it }
+        try {
+            cleanSuggestions(service.suggestionExtractor.suggestionList(key)).also { synchronized(suggestionCache) { suggestionCache[key] = it } }
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { emptyList() }
+    }
+
     override suspend fun search(query: String, continuation: Continuation?): Outcome<VideoPage> = withContext(Dispatchers.IO) {
         try {
             if (query.isBlank()) return@withContext Outcome.Success(VideoPage(emptyList()))
@@ -188,6 +202,11 @@ class NewPipeAnonymousSource @Inject constructor(private val downloader: Extract
         }
     }
 }
+
+internal fun suggestionQuery(query: String): String? = query.trim().replace(WHITESPACE, " ").take(100).takeIf(String::isNotEmpty)
+internal fun cleanSuggestions(values: List<String>): List<String> =
+    values.map { it.trim().take(200) }.filter(String::isNotBlank).distinctBy { it.lowercase(Locale.ROOT) }.take(10)
+private val WHITESPACE = Regex("\\s+")
 
 internal fun mapExtractorError(error: Exception): VideoError = when (error) {
     is AgeRestrictedContentException -> VideoError.AgeRestricted

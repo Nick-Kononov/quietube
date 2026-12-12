@@ -46,6 +46,7 @@ class DefaultVideoRepository @Inject constructor(
         }
         return withProgress(result)
     }
+    override suspend fun suggestions(query: String): List<String> = anonymous.suggestions(query)
     override suspend fun feed(feed: AccountFeed, continuation: Continuation?): Outcome<VideoPage> {
         sessions.initialize()
         if (sessions.status.value.signedIn) return withProgress(account.feed(feed, continuation))

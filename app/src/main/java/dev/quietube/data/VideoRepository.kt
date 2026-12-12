@@ -56,6 +56,8 @@ interface VideoRepository : AccountActions {
     /** Drops short-lived feed caches so an explicit refresh fetches from YouTube. */
     fun invalidateFeeds() {}
     suspend fun search(query: String, continuation: Continuation? = null): Outcome<VideoPage>
+    /** Autocomplete for a partly typed query; empty when unavailable. */
+    suspend fun suggestions(query: String): List<String> = emptyList()
 }
 
 interface AnonymousSource {
@@ -63,6 +65,7 @@ interface AnonymousSource {
     suspend fun playlist(id: String, continuation: Continuation? = null): Outcome<VideoPage>
     suspend fun playback(url: String): Outcome<PlaybackDetails>
     suspend fun search(query: String, continuation: Continuation? = null): Outcome<VideoPage>
+    suspend fun suggestions(query: String): List<String> = emptyList()
 }
 
 /** Credentials never enter AnonymousSource. */
