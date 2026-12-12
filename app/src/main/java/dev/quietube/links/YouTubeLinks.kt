@@ -11,6 +11,10 @@ internal fun videoId(url: String?): String? = url?.let { videoIdPattern.find(it)
 /** The plain watch link for sharing: no playlist, timestamp or tracking parameters. */
 internal fun shareableLink(url: String): String? = videoId(url)?.let { "https://www.youtube.com/watch?v=$it" }
 internal val CHANNEL_ID = Regex("UC[A-Za-z0-9_-]{22}")
+private val channelPath = Regex("https://(?:www\\.|m\\.)?youtube\\.com/channel/(UC[A-Za-z0-9_-]{22})(?:[/?#].*)?")
+/** The channel ID in an extractor uploader URL; handles and other shapes are not resolved here. */
+internal fun channelIdFromUrl(url: String?): String? = url?.trim()?.let { channelPath.matchEntire(it)?.groupValues?.get(1) }
+internal fun channelUrl(id: String): String = "https://www.youtube.com/channel/$id"
 internal val PLAYLIST_ID = Regex("[A-Za-z0-9_-]{2,150}")
 private val digits = Regex("[0-9]+")
 private val httpsUrl = Regex("https://[^\\s<>\"\\u0000-\\u001f]+", RegexOption.IGNORE_CASE)

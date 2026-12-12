@@ -16,7 +16,8 @@ private class CachedPage(val at: Long, val page: VideoPage)
 internal fun videoFeedPage(page: VideoPage, hideShorts: Boolean) =
     page.copy(videos = if (hideShorts) page.videos.filterNot(Video::isShort) else page.videos, playlists = emptyList())
 @Singleton
-class InnerTubeAccountSource @Inject constructor(private val client: InnerTubeClient, private val sessions: EncryptedSessionStore, private val actions: YouTubeActions) : AccountSource {
+class InnerTubeAccountSource @Inject constructor(private val client: InnerTubeClient, private val sessions: EncryptedSessionStore, private val actions: YouTubeActions,
+    private val artwork: ChannelArtwork) : AccountSource {
     override suspend fun engagement(url: String) = actions.engagement(url)
     override suspend fun rate(url: String, rating: Rating, previous: Rating) = actions.rate(url, rating, previous).also { if (it is Outcome.Success) cache.clear() }
     override suspend fun subscribe(channelId: String, subscribe: Boolean) = actions.subscribe(channelId, subscribe).also { if (it is Outcome.Success) cache.clear() }
@@ -72,7 +73,9 @@ class InnerTubeAccountSource @Inject constructor(private val client: InnerTubeCl
             if (parsed.skipped && parsed.videos.isEmpty() && parsed.playlists.isEmpty())
                 return@withContext Outcome.Failure(VideoError.ExtractionBroken)
             parsed.videos.forEach { video -> video.resumePositionMs?.let { progress[video.url] = it } }
-            val result = VideoPage(parsed.videos, parsed.token?.let { AccountCursor(id, it, current.revision) },
+            val restored = artwork.restore(parsed.videos)
+            if (sessions.status.value.revision != current.revision) return@withContext Outcome.Failure(VideoError.AuthExpired)
+            val result = VideoPage(restored, parsed.token?.let { AccountCursor(id, it, current.revision) },
                 skippedItems = parsed.skipped, playlists = parsed.playlists)
             if (continuation == null) cache[id] = CachedPage(System.currentTimeMillis(), result)
             Outcome.Success(result)

@@ -40,12 +40,12 @@ internal fun VideoCard(video: Video, onClick: () -> Unit) {
     val title = displayTitle(video.url, video.title)
     val calm = LocalCalm.current
     var menu by remember { mutableStateOf(false) }
-    if (menu) VideoMenu(video, title) { menu = false }
+    val play = { share?.source(video.url, image.takeIf { loaded }, decoded); onClick() }
+    if (menu) VideoMenu(video, title, play) { menu = false }
     Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = videoLabel(video, title, calm.hideViews) }
-        .combinedClickable(onLongClickLabel = "More options", onLongClick = { menu = true }) { share?.source(video.url, image.takeIf { loaded }, decoded); onClick() }
+        .combinedClickable(onLongClickLabel = "More options", onLongClick = { menu = true }, onClick = play)
         .padding(horizontal = 20.dp)) {
-        Column(Modifier.clearAndSetSemantics {}) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainer)) {
+        Box(Modifier.clearAndSetSemantics {}.fillMaxWidth().aspectRatio(16f / 9f).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainer)) {
             // Drawn underneath, so the image covers it once loaded; a placeholder painter would be cropped.
             if (!loaded) Icon(if (failed) Icons.Rounded.ImageNotSupported else Icons.Rounded.Image,
                 null, Modifier.align(Alignment.Center), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -68,12 +68,16 @@ internal fun VideoCard(video: Video, onClick: () -> Unit) {
                 modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
                     .background(MaterialTheme.colorScheme.scrim.copy(alpha = .8f), MaterialTheme.shapes.extraSmall).padding(horizontal = 6.dp, vertical = 3.dp))
         }
-        Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium,
-            style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
-        Text(listOfNotNull(video.channel.takeIf(String::isNotBlank), formatViews(video.viewCount).takeUnless { calm.hideViews }, video.published)
-            .joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 5.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ChannelButton(video)
+            Column(Modifier.weight(1f).clearAndSetSemantics {}) {
+                Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.titleMedium)
+                Text(listOfNotNull(video.channel.takeIf(String::isNotBlank), formatViews(video.viewCount).takeUnless { calm.hideViews }, video.published)
+                    .joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 5.dp))
+            }
         }
     }
 }

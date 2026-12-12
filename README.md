@@ -39,8 +39,11 @@ YouTube session encrypted on the device. On the home screen the app is named
 - **Calm options** (all off by default): hide view and like counts, grey
   thumbnails, a "You're all caught up" line in Subscriptions, and autoplay
   with a 5-second Cancel that follows playlists and stops at their end.
-- **Card menu and shortcuts**: long-press a video to share or copy a clean
-  link; launcher shortcuts for Search and "Continue watching".
+- **Channel pages** show the creator’s profile and uploads. Tap the channel
+  icon beside a video title or long-press a video and choose **Open channel**.
+  Channel browsing is anonymous.
+- **Card menu and shortcuts**: long-press a video to open it, share it or copy
+  a clean link; launcher shortcuts for Search and "Continue watching".
 - **Play on TV**: launches the video in a TV's YouTube app through DIAL/Lounge,
   or, as an experimental option, streams directly from the phone to a DLNA
   renderer with no ads.
@@ -90,10 +93,15 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 The release build is signed with the local debug key, so it installs over a
 debug build and keeps the signed-in session. Do not distribute it as is.
 
-Thumbnail images are warmed two cards ahead and one behind on unmetered Wi-Fi,
-through the existing image cache. This look-ahead stops on other networks and
-cancels obsolete requests when scrolling or leaving the list. Video buffering
-uses a white circular spinner; other loading indicators remain Expressive.
+When a card has no channel image, Quietube asks YouTube for the uploader’s
+image using the video ID without account credentials. It caches up to 400
+image addresses under hashed video IDs for reuse within 24 hours. Signing
+out clears this index and the images.
+
+On unmetered Wi-Fi, Quietube looks up missing channel images up to five cards
+ahead and preloads thumbnails and icons two cards ahead and one behind.
+Video buffering uses a white circular spinner. Other loading indicators
+remain Expressive.
 
 The foreground app requests 120 Hz on supported displays, using an available
 fallback on other displays. To prevent low-brightness flicker when the panel

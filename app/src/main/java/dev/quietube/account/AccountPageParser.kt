@@ -71,6 +71,12 @@ object AccountPageParser {
     }
     private fun tileTitle(renderer: JsonObject): String =
         text(renderer.obj("metadata")?.obj("tileMetadataRenderer")?.get("title") ?: renderer.obj("header")?.obj("tileHeaderRenderer")?.get("title"))
+    private fun channelAvatar(renderer: JsonObject) = renderer.objects().mapNotNull { it.str("url") }.firstOrNull {
+        it.startsWith("https://yt3.ggpht.com/") || it.startsWith("https://yt3.googleusercontent.com/")
+    }
+    private fun uploader(metadata: JsonElement?) = metadata?.objects()?.firstNotNullOfOrNull {
+        it.obj("browseEndpoint")?.str("browseId")?.takeIf(dev.quietube.links.CHANNEL_ID::matches)
+    }
     private fun tileVideo(renderer: JsonObject): Video? {
         val command = renderer.obj("onSelectCommand")
         // TV lists Shorts with reelWatchEndpoint; they are ordinary watch URLs, flagged so feeds can hide them.
@@ -85,7 +91,7 @@ object AccountPageParser {
             lines.firstOrNull { !it.contains("view", true) && !it.contains("ago", true) }.orEmpty(),
             thumbnail(header?.get("thumbnail")), seconds, count(lines.firstOrNull { it.contains("view", true) }),
             lines.firstOrNull { it.contains("ago", true) }, isLive(header, "style"),
-            resumePosition(header?.let(::findPercent), seconds), isShort = isShort(renderer))
+            resumePosition(header?.let(::findPercent), seconds), isShort = isShort(renderer), channelAvatar = channelAvatar(renderer), channelId = uploader(renderer["metadata"]))
     }
     /** TV library tiles open playlists by browsing "VL<id>" rather than watching. */
     private fun tilePlaylist(renderer: JsonObject): PlaylistSummary? {
@@ -113,7 +119,7 @@ object AccountPageParser {
         return Video(watchUrl(id), title, parts.firstOrNull().orEmpty(),
             thumbnail(renderer["contentImage"]), seconds, count(parts.firstOrNull { it.contains("view", true) }),
             parts.firstOrNull { it.contains("ago", true) || it.contains("streamed", true) }, isLive(renderer, "badgeStyle"),
-            resumePosition(findPercent(renderer), seconds), isShort = isShort(renderer))
+            resumePosition(findPercent(renderer), seconds), isShort = isShort(renderer), channelAvatar = channelAvatar(renderer), channelId = uploader(renderer["metadata"]))
     }
     private fun lockupPlaylist(renderer: JsonObject): PlaylistSummary? {
         val id = renderer.str("contentId")?.takeIf(PLAYLIST_ID::matches) ?: return null
@@ -133,7 +139,7 @@ object AccountPageParser {
         return Video(watchUrl(id), title, text(renderer["ownerText"] ?: renderer["shortBylineText"] ?: renderer["longBylineText"]),
             thumbnail(renderer["thumbnail"]), seconds, count(text(renderer["viewCountText"] ?: renderer["shortViewCountText"])),
             text(renderer["publishedTimeText"]).takeIf { it.isNotBlank() },
-            isLive(renderer, "style"), resumePosition(findPercent(renderer), seconds), isShort = isShort(renderer))
+            isLive(renderer, "style"), resumePosition(findPercent(renderer), seconds), isShort = isShort(renderer), channelAvatar = channelAvatar(renderer), channelId = uploader(renderer["ownerText"] ?: renderer["shortBylineText"] ?: renderer["longBylineText"]))
     }
     /** Shorts open through reelWatchEndpoint or a /shorts/ URL, or carry the SHORTS overlay style; one walk checks all three. */
     private fun isShort(renderer: JsonObject): Boolean {

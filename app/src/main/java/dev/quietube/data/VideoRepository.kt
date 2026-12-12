@@ -13,6 +13,8 @@ data class Video(
     val resumePositionMs: Long? = null,
     val likeCount: Long? = null,
     val isShort: Boolean = false,
+    val channelId: String? = null,
+    val channelAvatar: String? = null,
 )
 
 interface Continuation
@@ -41,12 +43,18 @@ sealed interface Outcome<out T> {
     data class Failure(val error: VideoError) : Outcome<Nothing>
 }
 
+data class Channel(val id: String, val name: String, val avatarUrl: String?, val subscriberCount: Long, val description: String?, val verified: Boolean = false)
+/** [channel] comes with the first page only; later pages carry just videos. */
+data class ChannelPage(val channel: Channel?, val videos: VideoPage)
+
 data class PlaylistSummary(val id: String, val title: String, val thumbnailUrl: String?, val countText: String?)
 
 interface VideoRepository : AccountActions {
     suspend fun comments(url: String, continuation: Continuation? = null): Outcome<CommentPage> = Outcome.Failure(VideoError.ContentUnavailable)
     suspend fun feed(feed: AccountFeed, continuation: Continuation? = null): Outcome<VideoPage>
     suspend fun playlist(id: String, continuation: Continuation? = null): Outcome<VideoPage>
+    /** Always anonymous: browsing a channel is not account activity. */
+    suspend fun channel(id: String, continuation: Continuation? = null): Outcome<ChannelPage> = Outcome.Failure(VideoError.ContentUnavailable)
     fun resumePosition(url: String): Long? = null
     suspend fun playback(url: String): Outcome<PlaybackDetails>
     /** Forces the next playback() to re-extract, e.g. after the stream URLs were rejected. */
@@ -63,6 +71,7 @@ interface VideoRepository : AccountActions {
 interface AnonymousSource {
     suspend fun comments(url: String, continuation: Continuation? = null): Outcome<CommentPage> = Outcome.Failure(VideoError.ContentUnavailable)
     suspend fun playlist(id: String, continuation: Continuation? = null): Outcome<VideoPage>
+    suspend fun channel(id: String, continuation: Continuation? = null): Outcome<ChannelPage> = Outcome.Failure(VideoError.ContentUnavailable)
     suspend fun playback(url: String): Outcome<PlaybackDetails>
     suspend fun search(query: String, continuation: Continuation? = null): Outcome<VideoPage>
     suspend fun suggestions(query: String): List<String> = emptyList()

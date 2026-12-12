@@ -1,6 +1,10 @@
 package dev.quietube.data
 
-import dev.quietube.links.PLAYLIST_ID
+import dev.quietube.links.*
+import org.schabi.newpipe.extractor.channel.ChannelInfo
+import org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo
+import org.schabi.newpipe.extractor.channel.tabs.ChannelTabs
+import org.schabi.newpipe.extractor.linkhandler.ListLinkHandler
 import java.io.IOException
 import java.util.Locale
 import javax.inject.Inject
@@ -30,6 +34,7 @@ import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.StreamType
 
+private class ChannelCursor(val id: String, val tab: ListLinkHandler, val page: Page) : Continuation
 private class CommentCursor(val url: String, val page: Page) : Continuation
 private class PlaylistCursor(val id: String, val page: Page) : Continuation
 
@@ -38,7 +43,8 @@ private val DIGITS = Regex("[0-9]+")
 
 private fun StreamType.isLive() = this == StreamType.LIVE_STREAM || this == StreamType.AUDIO_LIVE_STREAM
 private fun StreamInfoItem.toVideo() = Video(url, name, uploaderName.orEmpty(), thumbnails.maxByOrNull { it.height }?.url,
-    duration, viewCount, textualUploadDate, streamType.isLive(), isShort = isShortFormContent)
+    duration, viewCount, textualUploadDate, streamType.isLive(), isShort = isShortFormContent, channelId = channelIdFromUrl(uploaderUrl),
+    channelAvatar = uploaderAvatars.orEmpty().maxByOrNull { it.height }?.url)
 
 @Singleton
 class NewPipeAnonymousSource @Inject constructor(private val downloader: ExtractorDownloader) : AnonymousSource {
@@ -69,6 +75,30 @@ class NewPipeAnonymousSource @Inject constructor(private val downloader: Extract
         catch (e: Exception) { Outcome.Failure(mapExtractorError(e)) }
     }
 
+    override suspend fun channel(id: String, continuation: Continuation?): Outcome<ChannelPage> = withContext(Dispatchers.IO) {
+        try {
+            if (!CHANNEL_ID.matches(id)) return@withContext Outcome.Failure(VideoError.ContentUnavailable)
+            val cursor = continuation as? ChannelCursor
+            if (continuation != null && cursor?.id != id) return@withContext Outcome.Failure(VideoError.ExtractionBroken)
+            val info = if (cursor == null) ChannelInfo.getInfo(service, channelUrl(id)) else null
+            val channel = info?.let { Channel(id, it.name, it.avatars.maxByOrNull { image -> image.height }?.url,
+                it.subscriberCount, it.description, it.isVerified) }
+            val tab = cursor?.tab ?: info?.tabs?.firstOrNull { ChannelTabs.VIDEOS in it.contentFilters }
+                ?: return@withContext if (info?.errors?.isNotEmpty() == true) Outcome.Failure(VideoError.ExtractionBroken)
+                    else Outcome.Success(ChannelPage(channel, VideoPage(emptyList())))
+            val page = if (cursor == null) {
+                val uploads = ChannelTabInfo.getInfo(service, tab)
+                InfoItemsPage(uploads.relatedItems, uploads.nextPage, uploads.errors)
+            } else ChannelTabInfo.getMoreItems(service, tab, cursor.page)
+            val videos = page.items.filterIsInstance<StreamInfoItem>().mapNotNull { item ->
+                try { item.toVideo().copy(channelId = id) } catch (_: Exception) { null }
+            }
+            if (videos.isEmpty() && (page.items.isNotEmpty() || page.errors.isNotEmpty())) Outcome.Failure(VideoError.ExtractionBroken)
+            else Outcome.Success(ChannelPage(channel, VideoPage(videos, page.nextPage?.takeIf { Page.isValid(it) }?.let { ChannelCursor(id, tab, it) })))
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { Outcome.Failure(mapExtractorError(e)) }
+    }
+
     override suspend fun playlist(id: String, continuation: Continuation?): Outcome<VideoPage> = withContext(Dispatchers.IO) {
         try {
             if (!PLAYLIST_ID.matches(id)) return@withContext Outcome.Failure(VideoError.ContentUnavailable)
@@ -92,7 +122,8 @@ class NewPipeAnonymousSource @Inject constructor(private val downloader: Extract
             val info = StreamInfo.getInfo(service, url)
             val video = Video(info.url, info.name, info.uploaderName.orEmpty(),
                 info.thumbnails.maxByOrNull { it.height }?.url, info.duration,
-                info.viewCount, info.textualUploadDate, info.streamType.isLive(), likeCount = info.likeCount.takeIf { it >= 0 })
+                info.viewCount, info.textualUploadDate, info.streamType.isLive(), channelId = channelIdFromUrl(info.uploaderUrl),
+                channelAvatar = info.uploaderAvatars.orEmpty().maxByOrNull { it.height }?.url, likeCount = info.likeCount.takeIf { it >= 0 })
             fun delivery(stream: Stream): Delivery = when (stream.deliveryMethod) {
                 DeliveryMethod.DASH -> Delivery.Dash
                 DeliveryMethod.HLS -> Delivery.Hls

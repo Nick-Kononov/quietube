@@ -38,8 +38,7 @@ fun FeedScreen(state: FeedState, session: SessionStatus,
     pullRefresh: () -> Unit = refresh, retry: () -> Unit = refresh, profile: Profile? = null, reselect: Int = 0, active: Boolean = true, thumbnailPrefetch: (List<ThumbnailRequest>) -> Unit = {}) {
     val listState = rememberLazyListState()
     if (active) {
-        PrefetchVisibleVideos(listState, prefetch)
-        PrefetchVisibleThumbnails(listState, state.videos, thumbnailPrefetch)
+        PrefetchVisibleVideos(listState, state.videos, prefetch, thumbnailPrefetch)
     }
     val restoreIndex = remember { listState.firstVisibleItemIndex }
     var restoring by remember { mutableStateOf(restoreIndex > 0 || listState.firstVisibleItemScrollOffset > 0) }
@@ -64,10 +63,12 @@ fun FeedScreen(state: FeedState, session: SessionStatus,
         pulling = state.refreshing
     }
     val autoPage = active && state.pagesAutomatically
-    LaunchedEffect(listState, autoPage) {
+    val artwork = LocalArtwork.current
+    LaunchedEffect(listState, autoPage, artwork, state.videos.isNotEmpty()) {
         if (autoPage) {
             snapshotFlow { val info = listState.layoutInfo; info.visibleItemsInfo.lastOrNull()?.index to info.totalItemsCount }
-                .distinctUntilChanged().collect { (last, count) -> if (last != null && count > 0 && last >= count - 3) more() }
+                .distinctUntilChanged().collect { (last, count) -> if (last != null && count > 0 && (last >= count - 3 ||
+                    (last >= count - 7 && state.videos.isNotEmpty() && artwork?.canPrefetch() == true))) more() }
         }
     }
     Scaffold(Modifier.nestedScroll(scroll.nestedScrollConnection), topBar = {

@@ -1473,3 +1473,100 @@ watched", and reopening it started from the beginning. Progress bars still
 update when a list loads, not live while you watch, as before.
 
 Bumped versionCode from 23 to 24 and versionName to 0.7.1.
+
+## Channel pages
+
+Long-press a video and choose Open channel, or tap the creator in video
+details. Some cards, especially TV tiles, have a name but no channel ID.
+Those keep the old menu. We only use a validated ID from uploader links,
+bylines or the current video's engagement details. Names aren't unique.
+
+The profile and Videos tab use NewPipe anonymously even when signed in.
+Each navigation entry has its own SearchViewModel so going back keeps the
+search results and scroll position. Later pages keep the header and local
+watch progress, drop duplicate URLs and keep the cursor on failure for Retry.
+The initial spinner needs a different list key from the paging footer.
+Otherwise Compose follows it to the bottom as the first uploads arrive.
+
+## Channel shortcuts on video cards and in the player
+
+The 48dp channel button beside the title opens the creator directly. A long
+press on a card now offers both Open video and Open channel. Open video uses
+the same playback and queue handling as tapping the card.
+
+For cards without a channel ID we use the video ID to look up the uploader
+only when asked. This reuses the anonymous playback cache and can fetch
+video details from YouTube. It doesn't start the player or report a watch.
+Later pages use the ID from the loaded profile.
+
+## Channel artwork
+
+Cards and the player now show the uploader's image in the channel button.
+A coloured initial stays visible while the image loads or if it is missing.
+Channel uploads can reuse the profile image. For TV cards without artwork,
+existing anonymous playback extractions supply avatar URLs in memory for up
+to 40 videos. This adds image loads but no extra watch or channel requests.
+
+## Channel transition background
+
+The channel list drew directly over the previous screen while both were
+moving. Its full bounds now paint the theme background inside ScreenCard,
+including empty space while uploads load. The existing slide, rounded
+corners and predictive back gesture still apply to the whole page.
+
+## Preload channel icons with thumbnails
+
+On unmetered Wi-Fi the same two cards ahead and one behind now warm their
+48dp channel images through Coil. The queue deduplicates shared icons and
+runs at most three speculative image requests at once. It observes the
+anonymous uploader cache too, so a newly discovered image can load before
+the next scroll.
+
+For tiles without artwork, playback prefetch now includes the next two
+videos after visible ones. The list settles for 180 ms instead of 400 ms.
+This can send additional video IDs to YouTube anonymously. The existing
+two workers, six-video bound and rate-limit pause still apply.
+
+## Start icon and preview work together
+
+Separate timers used to hold a new list's preview requests for 150 ms and
+uploader lookups for 180 ms. Both now use the same visible cards and start
+immediately on first layout and when scrolling stops. During a fling the
+visible set still has to hold for 150 ms.
+
+Coil can queue up to three channel icons alongside three previews on
+unmetered Wi-Fi. Previously three slow previews could block every icon.
+When a TV tile has no image URL the icon still depends on the anonymous
+lookup. As soon as it arrives the image queue updates without restarting
+playback extraction or delaying an available preview.
+
+## Resolve channel images independently of playback
+
+A TV Home page on the phone had twelve videos and no channel image URLs.
+Even with the pictures in Coil's disk cache, three icons took 2.6–4.5 seconds
+to reappear. The corresponding covers took 43–79 ms. Playback extraction was
+doing the work of rediscovering the URLs.
+
+For a missing icon we now send the video ID to YouTube's next endpoint
+anonymously, asking only for the owner thumbnail and avatar stack. The first
+image in a stack belongs to the uploader on a collaborative video. The
+request carries no account credentials, doesn't follow redirects, times out
+after four seconds and reads at most 32 KiB of JSON. Four requests can run
+at once and a 429 pauses lookups for ten minutes. Playback can still supply
+an image if the lookup fails. Covers never wait for artwork.
+
+On unmetered Wi-Fi the next five cards can look up missing images. Automatic
+feed paging starts four rows earlier to cover that window. The existing
+two-ahead, one-behind Coil queue handles the actual images. Playback
+prefetch is back to visible videos only. Other connections still load icons
+on demand.
+
+A DataStore index holds up to 400 validated public image URLs under SHA-256
+hashes of video IDs. A feed restores entries less than a day old before
+publishing the cards. Sign-out clears the index and in-memory results, and
+a session revision check keeps late results from putting them back.
+
+Temporary timing probes on the phone measured Coil success callbacks on 43
+Home cards across four pages. No icon finished more than 8 ms after its
+cover in that run. A first encounter with an uncached TV card can still need
+an extra network round trip. The probes were removed after measurement.

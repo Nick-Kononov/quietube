@@ -77,7 +77,12 @@ internal fun DescriptionSheet(state: PlaybackState, engagement: EngagementState,
                 SelectionContainer { Text("Original title: $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             snackbar?.let { SnackbarHost(it) }
-            Text(state.video?.channel.orEmpty(), style = MaterialTheme.typography.titleMedium)
+            val open = LocalOpenChannel.current
+            val channelId = state.video?.channelId ?: engagement.info.channelId?.takeIf { engagement.url == state.video?.url } ?: state.video?.channelKey()
+            val name = state.video?.channel.orEmpty()
+            if (open != null && channelId != null) TextButton(onClick = { dismiss(); open(channelId) }) {
+                Text(name.ifBlank { "Open channel" }, style = MaterialTheme.typography.titleMedium)
+            } else Text(name, style = MaterialTheme.typography.titleMedium)
             state.video?.let { video -> Text(listOfNotNull(formatViews(video.viewCount).takeUnless { LocalCalm.current.hideViews }, formatPublishedDate(video.published)).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             TextButton(onClick = quality, enabled = state.qualities.isNotEmpty()) {
                 Text(if (state.manualQuality == null) "Quality · Auto" else "Quality · ${state.manualQuality}p")

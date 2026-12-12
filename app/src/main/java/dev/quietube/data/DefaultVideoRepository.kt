@@ -52,6 +52,13 @@ class DefaultVideoRepository @Inject constructor(
         if (sessions.status.value.signedIn) return withProgress(account.feed(feed, continuation))
         return if (feed == AccountFeed.Home) withProgress(Outcome.Success(VideoPage(synchronized(local) { local.values.reversed() }))) else Outcome.Failure(VideoError.AuthExpired)
     }
+    override suspend fun channel(id: String, continuation: Continuation?): Outcome<ChannelPage> = when (val result = anonymous.channel(id, continuation)) {
+        is Outcome.Failure -> result
+        is Outcome.Success -> {
+            val page = result.value.videos
+            Outcome.Success(result.value.copy(videos = page.copy(videos = withProgress(page.videos))))
+        }
+    }
     override suspend fun playlist(id: String, continuation: Continuation?): Outcome<VideoPage> {
         sessions.initialize()
         return withProgress(if (sessions.status.value.signedIn) account.playlist(id, continuation) else anonymous.playlist(id, continuation))
