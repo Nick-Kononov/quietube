@@ -33,6 +33,7 @@ sealed interface VideoError {
     data object AuthExpired : VideoError
     data object ExtractionBroken : VideoError
     data object Network : VideoError
+    data object StreamMissing : VideoError
     data object StreamRejected : VideoError
     data object UnsupportedPlayback : VideoError
     data object RateLimited : VideoError
