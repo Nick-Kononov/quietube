@@ -32,6 +32,7 @@ internal fun VideoError.message(): String = when (this) {
     VideoError.AgeRestricted -> "This content requires age verification."
     VideoError.AuthExpired -> "Your session expired. Sign in again."
     VideoError.ExtractionBroken -> "YouTube returned an unreadable response. An extractor update may be needed."
+    VideoError.StreamMissing -> "YouTube couldn’t find this stream. Retry playback or try another quality."
     VideoError.StreamRejected -> "YouTube rejected this stream. Proof-of-origin verification may be required."
     VideoError.UnsupportedPlayback -> "This video format could not be played. Try a lower quality."
     VideoError.Network -> "Could not reach YouTube. Check your connection and try again."

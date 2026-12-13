@@ -1596,3 +1596,21 @@ title. This check can't distinguish two languages that share a script.
 
 Bumped versionCode from 24 to 25 and versionName to 0.8.0 for channel pages
 and original titles.
+
+## Recover from missing media streams
+
+On the Pixel, Media3 reported HTTP 404 while opening a bounded media range.
+The player showed a connection warning. Retry playback reused the cached
+extraction and playback resumed at the saved position. The response didn't
+explain why the range was temporarily unavailable.
+
+A media 404 now gets the same single anonymous URL refresh as 403 and 410,
+keeping the position and play/pause state. If the refreshed stream also
+returns 404, the player says the stream couldn't be found. Rejected URLs
+are evicted even on the last attempt so Retry playback can start fresh.
+A media 429 shows the rate-limit message and skips the refresh. No new
+logging, storage or authenticated requests.
+
+Bumped versionCode to 27 and versionName to 0.8.2. The manual retry was
+verified on 0.7.1. The new automatic recovery path has not been exercised
+on a device.

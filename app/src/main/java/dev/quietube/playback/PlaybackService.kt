@@ -103,16 +103,20 @@ class PlaybackService : MediaSessionService() {
                     previousMs = new.positionMs
                 }
                 override fun onPlayerError(error: PlaybackException) {
-                    val blocked = generateSequence<Throwable>(error) { it.cause }
-                        .filterIsInstance<HttpDataSource.InvalidResponseCodeException>().any { it.responseCode == 403 || it.responseCode == 410 }
-                    // Re-extract once for expired URLs; never retry indefinitely or send account cookies.
+                    val status = generateSequence<Throwable>(error) { it.cause }
+                        .filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
+                    val failure = playbackFailure(status, error.errorCode)
                     val url = details?.video?.url
-                    if (blocked && retryCount == 0 && url != null) {
-                        retryCount++
+                    if (url != null && failure.refreshable) {
+                        // Evict even on the last failure so a manual retry gets fresh URLs.
                         repository.invalidatePlayback(url)
-                        resolve(url, player.currentPosition, player.playWhenReady, resetRetries = false)
-                    } else store.mutable.update { it.copy(resolving = false, buffering = false,
-                        error = if (blocked) VideoError.StreamRejected else if (error.errorCode in 4000..4999) VideoError.UnsupportedPlayback else VideoError.Network) }
+                        if (retryCount == 0) {
+                            retryCount++
+                            resolve(url, player.currentPosition, player.playWhenReady, resetRetries = false)
+                            return
+                        }
+                    }
+                    store.mutable.update { it.copy(resolving = false, buffering = false, error = failure) }
                 }
             })
         }
@@ -354,3 +358,13 @@ class PlaybackService : MediaSessionService() {
         private const val MAX_QUEUE = 200
     }
 }
+
+internal fun playbackFailure(status: Int?, errorCode: Int): VideoError = when (status) {
+    403, 410 -> VideoError.StreamRejected
+    404 -> VideoError.StreamMissing
+    429 -> VideoError.RateLimited
+    else -> if (errorCode in 4000..4999) VideoError.UnsupportedPlayback else VideoError.Network
+}
+
+internal val VideoError.refreshable: Boolean
+    get() = this == VideoError.StreamRejected || this == VideoError.StreamMissing
