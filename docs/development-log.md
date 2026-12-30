@@ -1614,3 +1614,18 @@ logging, storage or authenticated requests.
 Bumped versionCode to 27 and versionName to 0.8.2. The manual retry was
 verified on 0.7.1. The new automatic recovery path has not been exercised
 on a device.
+
+## Keep segment marks on the sliding time bar
+
+Media3 hides its controls in two steps. The buttons fade first while the time
+bar slides down, then the bar stays alone at the bottom for about two seconds.
+The slide is a view translation, which triggers no layout callback, so the
+SponsorBlock marks and the chapter label stayed where the bar had been.
+
+The marks are now a drawable in the time bar's own view overlay instead of a
+Compose layer above the player. They move, appear and disappear with the bar
+by construction, and redraw when it does, so their per-frame scrubber tracking
+is gone. A first attempt that only copied the bar's translation still faded the
+marks out after Media3 had removed the bar at once. The chapter label is still
+Compose and follows the bar's translation while the controls show. No privacy
+change.
