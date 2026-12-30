@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.dp
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(state: SearchState, recent: List<String>, edit: (String) -> Unit, search: (String) -> Unit, more: () -> Unit,
-    clearHistory: () -> Unit, play: (String) -> Unit, back: () -> Unit, expandedChange: (Boolean) -> Unit, thumbnailPrefetch: (List<ThumbnailRequest>) -> Unit = {}, reopen: () -> Unit = {}) {
+    clearHistory: () -> Unit, play: (String) -> Unit, back: () -> Unit, expandedChange: (Boolean) -> Unit, preload: (List<String>) -> Unit = {}, thumbnailPrefetch: (List<ThumbnailRequest>) -> Unit = {}, reopen: () -> Unit = {}) {
     // Opening Search starts with the field, as before; earlier results stay behind it.
     var editing by rememberSaveable { mutableStateOf(true) }
     val text = rememberTextFieldState(state.draft)
@@ -47,7 +47,7 @@ fun SearchScreen(state: SearchState, recent: List<String>, edit: (String) -> Uni
     // The bar only hides over results; while editing it must not swallow the suggestion list's scrolling.
     val scroll = TopAppBarDefaults.enterAlwaysScrollBehavior(canScroll = { !editing })
     if (!editing) {
-        PrefetchVisibleVideos(list, state.videos, thumbnailPrefetch)
+        PrefetchVisibleVideos(list, state.videos, preload, thumbnailPrefetch)
     }
     LaunchedEffect(text) { snapshotFlow { text.text.toString() }.collect(edit) }
     SideEffect { expandedChange(editing) }

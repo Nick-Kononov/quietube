@@ -55,7 +55,7 @@ class ChannelArtworkTest {
                     {"videoSecondaryInfoRenderer":{"owner":{"videoOwnerRenderer":{"thumbnail":{"thumbnails":[{"url":"$avatar"}]}}}}}
                     ]}}}}}
                 """))
-                val artwork = ChannelArtwork(index, OkHttpClient(), { 1L }, { false }, server.url("/next").toString())
+                val artwork = ChannelArtwork(index, OkHttpClient(), { 1L }, { false }, server.url("/next").toString(), RateLimitPause { 0L })
                 artwork.resolve(card.url, speculative = true)
                 artwork.resolve(card.url, session = 0L)
                 assertEquals(0, server.requestCount)

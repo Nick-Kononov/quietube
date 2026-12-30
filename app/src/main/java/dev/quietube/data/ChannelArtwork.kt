@@ -69,9 +69,9 @@ internal class ArtworkIndex(private val store: DataStore<Preferences>, private v
 
 @Singleton
 class ChannelArtwork internal constructor(private val index: ArtworkIndex, http: OkHttpClient, private val revision: () -> Long,
-    private val unmetered: () -> Boolean, private val endpoint: String) {
-    @Inject constructor(@ApplicationContext context: Context, http: OkHttpClient, sessions: EncryptedSessionStore, network: NetworkStatus) :
-        this(ArtworkIndex(context.artworkIndex), http, { sessions.status.value.revision }, network::onUnmeteredWifi, "https://www.youtube.com/youtubei/v1/next")
+    private val unmetered: () -> Boolean, private val endpoint: String, private val limit: RateLimitPause) {
+    @Inject constructor(@ApplicationContext context: Context, http: OkHttpClient, sessions: EncryptedSessionStore, network: NetworkStatus, limit: RateLimitPause) :
+        this(ArtworkIndex(context.artworkIndex), http, { sessions.status.value.revision }, network::onUnmeteredWifi, "https://www.youtube.com/youtubei/v1/next", limit)
     private val client = http.newBuilder().cookieJar(CookieJar.NO_COOKIES).followRedirects(false).followSslRedirects(false)
         .callTimeout(4, TimeUnit.SECONDS).build()
     private val found = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -79,7 +79,6 @@ class ChannelArtwork internal constructor(private val index: ArtworkIndex, http:
     // When a prefetched card scrolls into view, share the lookup instead of sending another request.
     private val locks = Array(64) { Mutex() }
     private val slots = Semaphore(4)
-    @Volatile private var pausedUntil = 0L
 
     internal fun canPrefetch() = unmetered()
     suspend fun restore(videos: List<Video>): List<Video> = try { index.restore(videos) } catch (_: IOException) { videos }
@@ -91,7 +90,7 @@ class ChannelArtwork internal constructor(private val index: ArtworkIndex, http:
                 if (url in found.value) return@withLock
                 val saved = index.get(id)
                 val image = saved ?: slots.withPermit {
-                    if (System.currentTimeMillis() < pausedUntil || session != revision() ||
+                    if (limit.active || session != revision() ||
                         (speculative && !unmetered())) null else lookup(id)
                 } ?: return@withLock
                 if (saved == null) index.save(id, image) { session == revision() }
@@ -113,7 +112,7 @@ class ChannelArtwork internal constructor(private val index: ArtworkIndex, http:
         val request = Request.Builder().url("$endpoint?prettyPrint=false&fields=$fields")
             .header("User-Agent", InnerTubeClient.USER_AGENT).post(body.toRequestBody("application/json".toMediaType())).build()
         return client.newCall(request).await().use { response ->
-            if (response.code == 429) pausedUntil = System.currentTimeMillis() + RATE_LIMIT_PAUSE_MS
+            if (response.code == 429) limit.trip()
             if (!response.isSuccessful) return null
             val source = response.body.source()
             if (source.request(32 * 1024L + 1)) return null

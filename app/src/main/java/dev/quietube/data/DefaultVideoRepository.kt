@@ -24,7 +24,10 @@ class DefaultVideoRepository @Inject constructor(
     private val local = object : LinkedHashMap<String, Video>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Video>) = size > 100
     }
-    override suspend fun playback(url: String): Outcome<PlaybackDetails> = when (val result = playbackCache.get(url)) {
+    override suspend fun playback(url: String): Outcome<PlaybackDetails> = withRelatedProgress(playbackCache.get(url))
+    override suspend fun playbackExtras(details: PlaybackDetails): Outcome<PlaybackDetails> = withRelatedProgress(playbackCache.extras(details))
+    override fun preload(urls: List<String>) = playbackCache.visible(urls)
+    private suspend fun withRelatedProgress(result: Outcome<PlaybackDetails>): Outcome<PlaybackDetails> = when (result) {
         is Outcome.Success -> Outcome.Success(result.value.copy(related = withProgress(result.value.related)))
         is Outcome.Failure -> result
     }
@@ -36,7 +39,7 @@ class DefaultVideoRepository @Inject constructor(
         is Outcome.Success -> Outcome.Success(result.value.copy(videos = withProgress(result.value.videos)))
         is Outcome.Failure -> result
     }
-    override fun invalidatePlayback(url: String) = playbackCache.invalidate(url)
+    override fun renewPlayback(url: String) { playbackCache.invalidate(url); anonymous.forgetGuest() }
     override fun invalidateFeeds() = account.invalidateFeeds()
     override suspend fun search(query: String, continuation: Continuation?): Outcome<VideoPage> {
         val result = anonymous.search(query.trim(), continuation)
@@ -63,7 +66,7 @@ class DefaultVideoRepository @Inject constructor(
         return withProgress(if (sessions.status.value.signedIn) account.playlist(id, continuation) else anonymous.playlist(id, continuation))
     }
     override fun resumePosition(url: String): Long? = if (sessions.status.value.signedIn) account.resumePosition(url) else null
-    fun clearLocalFeed() = synchronized(local) { local.clear() }
+    fun clearLocalFeed() { synchronized(local) { local.clear() }; anonymous.forgetGuest() }
 }
 
 // Older builds saved finished videos as 0; YouTube's own progress is the better guess then.

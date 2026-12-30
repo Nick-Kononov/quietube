@@ -111,6 +111,8 @@ out clears this index and the images.
 
 On unmetered Wi-Fi, Quietube looks up missing channel images up to five cards
 ahead and preloads titles, thumbnails and icons two cards ahead and one behind.
+It also looks up the streams of the first three videos a list settles on, up to
+100 an hour, so they start faster when tapped.
 Video buffering uses a white circular spinner. Other loading indicators
 remain Expressive.
 

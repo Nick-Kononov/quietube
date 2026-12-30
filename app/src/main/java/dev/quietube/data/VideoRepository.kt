@@ -57,10 +57,13 @@ interface VideoRepository : AccountActions {
     /** Always anonymous: browsing a channel is not account activity. */
     suspend fun channel(id: String, continuation: Continuation? = null): Outcome<ChannelPage> = Outcome.Failure(VideoError.ContentUnavailable)
     fun resumePosition(url: String): Long? = null
+    /** Streams and basics, as soon as they are known; [playbackExtras] adds the rest. */
     suspend fun playback(url: String): Outcome<PlaybackDetails>
-    /** Forces the next playback() to re-extract, e.g. after the stream URLs were rejected. */
-    fun invalidatePlayback(url: String) {}
-    /** Videos currently visible in a list; may be resolved ahead of a tap. */
+    suspend fun playbackExtras(details: PlaybackDetails): Outcome<PlaybackDetails> = Outcome.Success(details)
+    /** The stream URLs were rejected: the next playback() re-extracts, as a new guest. */
+    fun renewPlayback(url: String) {}
+    /** Videos a list has settled on; the first few may be resolved ahead of a tap. */
+    fun preload(urls: List<String>) {}
     /** Drops short-lived feed caches so an explicit refresh fetches from YouTube. */
     fun invalidateFeeds() {}
     suspend fun search(query: String, continuation: Continuation? = null): Outcome<VideoPage>
@@ -73,6 +76,9 @@ interface AnonymousSource {
     suspend fun playlist(id: String, continuation: Continuation? = null): Outcome<VideoPage>
     suspend fun channel(id: String, continuation: Continuation? = null): Outcome<ChannelPage> = Outcome.Failure(VideoError.ContentUnavailable)
     suspend fun playback(url: String): Outcome<PlaybackDetails>
+    suspend fun extras(details: PlaybackDetails): Outcome<PlaybackDetails> = Outcome.Success(details)
+    /** Drops the guest identity YouTube gave this app, e.g. on sign-out. */
+    fun forgetGuest() {}
     suspend fun search(query: String, continuation: Continuation? = null): Outcome<VideoPage>
     suspend fun suggestions(query: String): List<String> = emptyList()
     /** The current player script's signature timestamp; null when it can't be read. */

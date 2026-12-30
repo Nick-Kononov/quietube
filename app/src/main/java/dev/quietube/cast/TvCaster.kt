@@ -8,10 +8,13 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.quietube.account.await
 import dev.quietube.data.ExtractorDownloader
 import dev.quietube.data.Outcome
+import dev.quietube.data.PlaybackDetails
 import dev.quietube.data.StreamSelector
+import dev.quietube.data.StreamVariant
 import dev.quietube.data.VideoRepository
 import dev.quietube.links.VIDEO_ID
 import dev.quietube.playback.ChunkedDataSource
+import dev.quietube.playback.acceptsLongRange
 import dev.quietube.playback.youtubeContentLength
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -134,21 +137,31 @@ class TvCaster @Inject constructor(private val repository: VideoRepository,
         FRIENDLY_NAME.find(description)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
             ?: "TV at ${responder.hostAddress}"
 
+    /** YouTube refuses the separate tracks to some guests, and only those can be remuxed, so check before involving the TV. */
+    private suspend fun castStreams(url: String, client: OkHttpClient): Triple<PlaybackDetails, StreamVariant, StreamVariant> {
+        repeat(CAST_ATTEMPTS) {
+            val details = (repository.playback(url) as? Outcome.Success)?.value ?: error("Video unavailable")
+            val video = details.videoStreams.filter { it.videoOnly && it.codec.startsWith("avc") && it.height in 1..1080 }
+                .maxWithOrNull(compareBy({ it.height }, { it.bitrate })) ?: error("No H.264 stream")
+            val audio = details.audioStreams.filter { it.mimeType == "audio/mp4" }
+                .let { candidates -> StreamSelector.selectAudio(details.copy(audioStreams = candidates)) } ?: error("No AAC stream")
+            if (acceptsLongRange(client, video.url, youtubeContentLength(Uri.parse(video.url)))) return Triple(details, video, audio)
+            repository.renewPlayback(url)
+        }
+        error("Stream refused")
+    }
+
     /**
      * Ad-free playback: the TV's media player gets a stream that this phone remuxes from YouTube's HD H.264 video
      * and AAC audio tracks. Runs until [stopDirect] or another cast; [StreamService] keeps the process alive.
      */
     suspend fun playDirect(tv: Tv, url: String, positionMs: Long) = withContext(Dispatchers.IO) {
         val control = tv.renderer ?: error("No media renderer")
-        val details = (repository.playback(url) as? Outcome.Success)?.value ?: error("Video unavailable")
-        val video = details.videoStreams.filter { it.videoOnly && it.codec.startsWith("avc") && it.height in 1..1080 }
-            .maxWithOrNull(compareBy({ it.height }, { it.bitrate })) ?: error("No H.264 stream")
-        val audio = details.audioStreams.filter { it.mimeType == "audio/mp4" }
-            .let { candidates -> StreamSelector.selectAudio(details.copy(audioStreams = candidates)) } ?: error("No AAC stream")
+        val client = streaming.newBuilder().callTimeout(0, TimeUnit.SECONDS).build()
+        val (details, video, audio) = castStreams(url, client)
         val address = InetAddress.getByName(tv.host)
         // The phone's address on the TV's network: whatever interface routes to the TV.
         val local = DatagramSocket().use { it.connect(address, 9); it.localAddress }
-        val client = streaming.newBuilder().callTimeout(0, TimeUnit.SECONDS).build()
         val sources = ChunkedDataSource.Factory(
             OkHttpDataSource.Factory(client).setUserAgent(ExtractorDownloader.USER_AGENT))
         val duration = details.video.durationSeconds.takeIf { it > 0 }?.times(1_000_000) ?: Long.MAX_VALUE / 4
@@ -280,6 +293,7 @@ class TvCaster @Inject constructor(private val repository: VideoRepository,
         private const val NAME = "YouPoop"
         private const val LOUNGE = "https://www.youtube.com/api/lounge"
         private const val SEARCH_MS = 3_000L
+        private const val CAST_ATTEMPTS = 3
         private const val DIAL = "urn:dial-multiscreen-org:service:dial:1"
         private const val RENDERER = "urn:schemas-upnp-org:device:MediaRenderer:1"
         private val SERVICE = Regex("<service>(.*?)</service>", RegexOption.DOT_MATCHES_ALL)

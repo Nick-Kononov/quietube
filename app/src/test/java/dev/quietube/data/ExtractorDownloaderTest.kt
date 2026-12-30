@@ -50,6 +50,7 @@ class ExtractorDownloaderTest {
     @Test fun `errors distinguish restrictions outages and extractor breakage`() {
         assertEquals(VideoError.AgeRestricted, mapExtractorError(AgeRestrictedContentException("restricted")))
         assertEquals(VideoError.ContentUnavailable, mapExtractorError(ContentNotAvailableException("removed")))
+        assertEquals(VideoError.RateLimited, mapExtractorError(ContentNotAvailableException("Got error UNPLAYABLE: \"This content isn't available, try again later.\"")))
         assertEquals(VideoError.Network, mapExtractorError(IOException("offline")))
         assertEquals(VideoError.ExtractionBroken, mapExtractorError(ParsingException("schema changed")))
     }
