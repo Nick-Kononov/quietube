@@ -1654,3 +1654,10 @@ Titles, thumbnails and channel images still load slightly ahead on unmetered
 Wi-Fi. Privacy: videos that are only scrolled past no longer have their
 playback details requested. This lowers the number of anonymous requests; it
 can't guarantee that YouTube never asks for verification.
+
+## Suggest another network when YouTube limits requests
+
+On the phone, YouTube's bot check went away after switching to mobile data or a
+VPN, so the block follows the network address at least in part. The rate-limit
+message now says so and suggests switching networks as well as waiting. The app
+never changes networks or retries by itself. No privacy change.

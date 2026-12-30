@@ -36,7 +36,7 @@ internal fun VideoError.message(): String = when (this) {
     VideoError.StreamRejected -> "YouTube rejected this stream. Proof-of-origin verification may be required."
     VideoError.UnsupportedPlayback -> "This video format could not be played. Try a lower quality."
     VideoError.Network -> "Could not reach YouTube. Check your connection and try again."
-    VideoError.RateLimited -> "YouTube is limiting requests or asking for verification. Please try again later."
+    VideoError.RateLimited -> "YouTube is limiting requests from this network. Try again later, or switch networks, for example to mobile data or a VPN."
 }
 
 internal fun watchedFraction(positionMs: Long?, durationSeconds: Long, live: Boolean = false): Float? {
