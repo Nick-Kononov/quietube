@@ -11,6 +11,7 @@ import dev.quietube.account.actions.YouTubeActions
 import dev.quietube.account.oauth.DeviceLogin
 import dev.quietube.account.oauth.DevicePoll
 import dev.quietube.account.oauth.TvOAuthClient
+import dev.quietube.data.AppUpdates
 import dev.quietube.data.CalmOption
 import dev.quietube.data.CalmPreferences
 import dev.quietube.data.CalmSettings
@@ -21,6 +22,7 @@ import dev.quietube.data.SegmentCategory
 import dev.quietube.data.SegmentMode
 import dev.quietube.data.ThirdPartyPreferences
 import dev.quietube.data.ThirdPartySettings
+import dev.quietube.data.UpdateState
 import dev.quietube.data.VideoError
 import dev.quietube.playback.ContinueShortcut
 import dev.quietube.playback.ResumeDao
@@ -61,6 +63,7 @@ class AccountViewModel @Inject constructor(
     private val thirdPartyPreferences: ThirdPartyPreferences,
     private val calmPreferences: CalmPreferences,
     private val continueShortcut: ContinueShortcut,
+    private val appUpdates: AppUpdates,
 ) : ViewModel() {
     val appearance = appearancePreferences.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     fun themeMode(mode: ThemeMode) { viewModelScope.launch { appearancePreferences.mode(mode) } }
@@ -73,6 +76,14 @@ class AccountViewModel @Inject constructor(
     fun deArrow(enabled: Boolean) { viewModelScope.launch { thirdPartyPreferences.deArrow(enabled) } }
     val calm = calmPreferences.settings.stateIn(viewModelScope, SharingStarted.Eagerly, CalmSettings())
     fun calm(option: CalmOption, enabled: Boolean) { viewModelScope.launch { calmPreferences.set(option, enabled) } }
+    val updates = appUpdates.state.stateIn(viewModelScope, SharingStarted.Eagerly, UpdateState())
+    private val updateNoticeState = MutableStateFlow<String?>(null)
+    val updateNotice = updateNoticeState.asStateFlow()
+    fun consumeUpdateNotice() { updateNoticeState.value = null }
+    fun automaticUpdates(enabled: Boolean) { viewModelScope.launch { appUpdates.automatic(enabled); if (enabled) announceUpdate() } }
+    fun checkForUpdates() { viewModelScope.launch { appUpdates.check() } }
+    fun dailyUpdateCheck() { viewModelScope.launch { announceUpdate() } }
+    private suspend fun announceUpdate() { appUpdates.checkDaily()?.let { updateNoticeState.value = "YouPoop $it is available." } }
     val session = sessions.status
     private val mutable = MutableStateFlow(AccountUiState())
     val ui = mutable.asStateFlow()
