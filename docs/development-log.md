@@ -1688,6 +1688,13 @@ and its link, the Settings row and 2× text. No newer release existed, so the
 "available" state used a version written into the app's preferences by hand. Not
 checked on a phone or on older Android versions.
 
+## Suggest another network when YouTube limits requests
+
+On the phone, YouTube's bot check went away after switching to mobile data or a
+VPN, so the block follows the network address at least in part. The rate-limit
+message now says so and suggests switching networks as well as waiting. The app
+never changes networks or retries by itself. No privacy change.
+
 ## Google sign-in in the app's WebView
 
 Google refused the in-app sign-in after the email step ("This browser or app
@@ -1721,4 +1728,5 @@ returning without signing in suggests device-code sign-in on the Account
 screen. No privacy change.
 
 Checked on an Android 16 emulator: the Account screen, the full-screen Google
-page and Back. Not checked: a complete sign-in after this removal.
+page and Back. The owner confirmed a complete sign-in after this removal. Not
+checked: a session imported by an older version.
