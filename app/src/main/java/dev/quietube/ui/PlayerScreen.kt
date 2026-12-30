@@ -99,7 +99,7 @@ private class LayerGeometry { var travel = 1f; var detailsVisible = 0f }
 internal fun PlayerLayer(sheet: PlayerSheetState, dock: Rect?, state: PlaybackState, player: Player?, connectionError: Boolean, inPip: Boolean,
     comments: CommentsState, commentActions: CommentActions, engagement: EngagementState, engagementActions: EngagementActions,
     window: PlayerWindow, appearance: AppearanceSettings, settings: () -> Unit, quality: (Int?) -> Unit, play: (String) -> Unit,
-    toggle: () -> Unit, close: () -> Unit, prefetch: (List<String>) -> Unit = {}, cast: CastState = CastState(), castActions: CastActions? = null,
+    toggle: () -> Unit, close: () -> Unit, cast: CastState = CastState(), castActions: CastActions? = null,
     snackbar: SnackbarHostState? = null, thumbnailPrefetch: (List<ThumbnailRequest>) -> Unit = {}, upNext: UpNextActions? = null) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -172,7 +172,7 @@ internal fun PlayerLayer(sheet: PlayerSheetState, dock: Rect?, state: PlaybackSt
             MaterialExpressiveTheme(colorScheme = detailsScheme, motionScheme = MaterialTheme.motionScheme, shapes = MaterialTheme.shapes, typography = MaterialTheme.typography) {
                 CompositionLocalProvider(LocalContentColor provides detailsScheme.onSurface) {
                     PlayerDetails(state, connectionError, comments, commentActions, engagement, engagementActions, cast, castActions, snackbar,
-                        detailsExpanded, { detailsExpanded = !detailsExpanded }, play, prefetch, active = open && sheet.expanded,
+                        detailsExpanded, { detailsExpanded = !detailsExpanded }, play, active = open && sheet.expanded,
                         thumbnailPrefetch = thumbnailPrefetch, modifier = Modifier.padding(bottom = bottomInset))
                 }
             }
@@ -259,6 +259,8 @@ private fun PlayerVideo(sheet: PlayerSheetState, state: PlaybackState, player: P
     var holding by remember { mutableStateOf(false) }
     var scrub by remember { mutableStateOf<Long?>(null) }
     var span by remember { mutableStateOf<TimeBarSpan?>(null) }
+    var timeBar by remember { mutableStateOf<View?>(null) }
+    val barShift = remember { mutableFloatStateOf(0f) }
     val flying = share?.flying == true
     val live = state.video?.isLive == true
     val casting = cast.playingOn != null
@@ -304,6 +306,12 @@ private fun PlayerVideo(sheet: PlayerSheetState, state: PlaybackState, player: P
     val chapters = state.chapters
     val markers = remember { arrayOfNulls<Any>(1) }
     val seekable = !live && state.video != null && state.error == null
+    val labelled = controlsVisible && chapters.isNotEmpty()
+    // Media3 slides the bar down about two seconds before hiding it; a translation triggers no layout callback.
+    LaunchedEffect(timeBar, labelled) { while (labelled) withFrameMillis { barShift.floatValue = timeBar?.translationY ?: 0f } }
+    val primary = MaterialTheme.colorScheme.primary
+    val length by rememberUpdatedState((state.video?.durationSeconds ?: 0L) * 1000)
+    val marks = remember { SegmentMarks(density.density, { scrub ?: current.first?.currentPosition ?: 0L }, { current.first?.duration?.takeIf { it > 0 } ?: length }) }
     // Show-only SponsorBlock segments offer a Skip while they play.
     val manual = remember(state.segments, state.autoSkip) { state.segments.filter { it.category !in state.autoSkip } }
     var offered by remember { mutableStateOf<SkipSegment?>(null) }
@@ -346,12 +354,19 @@ private fun PlayerVideo(sheet: PlayerSheetState, state: PlaybackState, player: P
                     override fun onScrubMove(timeBar: TimeBar, position: Long) { scrub = position }
                     override fun onScrubStop(timeBar: TimeBar, position: Long, canceled: Boolean) { scrub = null }
                 })
-                bar.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> span = timeBarSpan(v, root) }
+                timeBar = bar
+                bar.overlay.add(marks)
+                bar.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                    span = timeBarSpan(v, root)
+                    // With itself as the root, the span is relative to the bar, as its overlay's bounds are.
+                    timeBarSpan(v, v).let { marks.setBounds(it.left.toInt(), it.top.toInt(), it.right.toInt(), it.bottom.toInt()) }
+                }
             }
             view = this
         } }, modifier = Modifier.fillMaxSize(), update = {
             it.player = player
             it.useController = open && !inPip
+            marks.show(state.segments, primary)
             it.keepScreenOn = state.isPlaying && !inPip && sheet.expanded
             it.resizeMode = if (videoOnly && zoom) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
             // The thumbnail flies in over an empty slot rather than a black surface.
@@ -373,12 +388,6 @@ private fun PlayerVideo(sheet: PlayerSheetState, state: PlaybackState, player: P
             val bar = span
             val duration = player?.duration?.takeIf { it > 0 } ?: ((state.video?.durationSeconds ?: 0L) * 1000)
             val scrubbing = scrub
-            androidx.compose.animation.AnimatedVisibility(bar != null && controlsVisible && state.segments.isNotEmpty(), enter = fadeIn(), exit = fadeOut()) {
-                // Follows the scrubber every frame while shown; read only when drawing, so nothing recomposes.
-                val thumb = remember { mutableLongStateOf(0L) }
-                LaunchedEffect(player) { while (true) withFrameMillis { thumb.longValue = scrub ?: player?.currentPosition ?: 0L } }
-                if (bar != null) SegmentMarks(state.segments, duration, bar, { thumb.longValue })
-            }
             offered?.let { segment ->
                 if (!controlsVisible && scrubbing == null) SkipPill(segment, { player?.seekTo(segment.endMs) }, Modifier.align(Alignment.BottomEnd).padding(12.dp))
             }
@@ -387,7 +396,7 @@ private fun PlayerVideo(sheet: PlayerSheetState, state: PlaybackState, player: P
             else if (bar != null && controlsVisible && chapters.isNotEmpty()) {
                 var position by remember { mutableLongStateOf(0L) }
                 LaunchedEffect(player) { while (player != null) { position = player.currentPosition; delay(500) } }
-                chapters.at(position)?.let { ChapterLabel(it.title, bar) }
+                chapters.at(position)?.let { ChapterLabel(it.title, bar, Modifier.graphicsLayer { translationY = barShift.floatValue }) }
             }
             // Shown and hidden with the player's own controls, like YouTube's overlay.
             androidx.compose.animation.AnimatedVisibility(controlsVisible, Modifier.align(Alignment.TopCenter), enter = fadeIn(), exit = fadeOut()) {
@@ -490,7 +499,7 @@ private fun MiniControls(state: PlaybackState, toggle: () -> Unit, close: () -> 
 @Composable
 private fun PlayerDetails(state: PlaybackState, connectionError: Boolean, comments: CommentsState, commentActions: CommentActions,
     engagement: EngagementState, engagementActions: EngagementActions, cast: CastState, castActions: CastActions?, snackbar: SnackbarHostState?,
-    detailsExpanded: Boolean, toggleDetails: () -> Unit, play: (String) -> Unit, prefetch: (List<String>) -> Unit, active: Boolean,
+    detailsExpanded: Boolean, toggleDetails: () -> Unit, play: (String) -> Unit, active: Boolean,
     thumbnailPrefetch: (List<ThumbnailRequest>) -> Unit, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     Column(modifier.fillMaxSize()) {
@@ -517,13 +526,13 @@ private fun PlayerDetails(state: PlaybackState, connectionError: Boolean, commen
             TextButton(onClick = { state.video?.url?.let(play) }) { Text("Retry playback") }
         }
         key(state.video?.url) {
-            PlayerCommunity(comments, commentActions.more, commentActions.refresh, commentActions.pullRefresh, state.related, play, prefetch, Modifier.weight(1f), active = active, thumbnailPrefetch = thumbnailPrefetch)
+            PlayerCommunity(comments, commentActions.more, commentActions.refresh, commentActions.pullRefresh, state.related, play, Modifier.weight(1f), active = active, thumbnailPrefetch = thumbnailPrefetch)
         }
     }
 }
 
 private fun timeBarSpan(bar: View, root: View): TimeBarSpan {
-    // Layout positions, not window positions: the controller slides the bar away while hiding.
+    // Layout positions, not window positions: the controller slides the bar away while hiding, which barShift follows.
     var x = 0f
     var y = 0f
     var view: View? = bar

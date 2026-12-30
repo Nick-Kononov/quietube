@@ -1,7 +1,6 @@
 package dev.quietube.account
 
 import android.content.Context
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import coil3.SingletonImageLoader
@@ -11,6 +10,7 @@ import dev.quietube.account.actions.YouTubeActions
 import dev.quietube.account.oauth.DeviceLogin
 import dev.quietube.account.oauth.DevicePoll
 import dev.quietube.account.oauth.TvOAuthClient
+import dev.quietube.data.AppUpdates
 import dev.quietube.data.CalmOption
 import dev.quietube.data.CalmPreferences
 import dev.quietube.data.CalmSettings
@@ -21,6 +21,7 @@ import dev.quietube.data.SegmentCategory
 import dev.quietube.data.SegmentMode
 import dev.quietube.data.ThirdPartyPreferences
 import dev.quietube.data.ThirdPartySettings
+import dev.quietube.data.UpdateState
 import dev.quietube.data.VideoError
 import dev.quietube.playback.ContinueShortcut
 import dev.quietube.playback.ResumeDao
@@ -28,7 +29,6 @@ import dev.quietube.ui.AppearancePreferences
 import dev.quietube.ui.SearchHistory
 import dev.quietube.ui.ThemeMode
 import dev.quietube.ui.ThumbnailPrefetcher
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.*
@@ -61,6 +61,7 @@ class AccountViewModel @Inject constructor(
     private val thirdPartyPreferences: ThirdPartyPreferences,
     private val calmPreferences: CalmPreferences,
     private val continueShortcut: ContinueShortcut,
+    private val appUpdates: AppUpdates,
 ) : ViewModel() {
     val appearance = appearancePreferences.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     fun themeMode(mode: ThemeMode) { viewModelScope.launch { appearancePreferences.mode(mode) } }
@@ -73,6 +74,14 @@ class AccountViewModel @Inject constructor(
     fun deArrow(enabled: Boolean) { viewModelScope.launch { thirdPartyPreferences.deArrow(enabled) } }
     val calm = calmPreferences.settings.stateIn(viewModelScope, SharingStarted.Eagerly, CalmSettings())
     fun calm(option: CalmOption, enabled: Boolean) { viewModelScope.launch { calmPreferences.set(option, enabled) } }
+    val updates = appUpdates.state.stateIn(viewModelScope, SharingStarted.Eagerly, UpdateState())
+    private val updateNoticeState = MutableStateFlow<String?>(null)
+    val updateNotice = updateNoticeState.asStateFlow()
+    fun consumeUpdateNotice() { updateNoticeState.value = null }
+    fun automaticUpdates(enabled: Boolean) { viewModelScope.launch { appUpdates.automatic(enabled); if (enabled) announceUpdate() } }
+    fun checkForUpdates() { viewModelScope.launch { appUpdates.check() } }
+    fun dailyUpdateCheck() { viewModelScope.launch { announceUpdate() } }
+    private suspend fun announceUpdate() { appUpdates.checkDaily()?.let { updateNoticeState.value = "YouPoop $it is available." } }
     val session = sessions.status
     private val mutable = MutableStateFlow(AccountUiState())
     val ui = mutable.asStateFlow()
@@ -149,8 +158,8 @@ class AccountViewModel @Inject constructor(
                 }
                 mutable.value = AccountUiState(message = "The device code expired. Request a new code.")
             } catch (e: CancellationException) { throw e }
-            catch (e: AccountFailure) { mutable.value = AccountUiState(message = "Device sign-in failed while $stage (${e.error}). Cookie import remains available.") }
-            catch (_: Exception) { mutable.value = AccountUiState(message = "Device sign-in did not complete. YouTube may have changed or rejected the TV client flow. Cookie import remains available.") }
+            catch (e: AccountFailure) { mutable.value = AccountUiState(message = "Device sign-in failed while $stage (${e.error}). Try again, or use Sign in with Google.") }
+            catch (_: Exception) { mutable.value = AccountUiState(message = "Device sign-in did not complete. YouTube may have changed or rejected the TV client flow. Try Sign in with Google instead.") }
         }
         deviceJob = operation
     }
@@ -160,48 +169,8 @@ class AccountViewModel @Inject constructor(
         job.cancel(); tv.cancelNetwork()
         mutable.value = AccountUiState(message = "Device sign-in cancelled. No replacement session was saved.")
     }
-    fun importFile(uri: Uri) {
-        if (mutable.value.busy) return
-        operation = viewModelScope.launch {
-            mutable.value = AccountUiState(true)
-            try {
-                val expectedRevision = sessions.status.value.revision
-                val cookies = withContext(Dispatchers.IO) {
-                    val text = context.contentResolver.openInputStream(uri)?.use { input ->
-                        val output = ByteArrayOutputStream()
-                        val buffer = ByteArray(8192)
-                        while (output.size() <= 512_000) {
-                            val count = input.read(buffer, 0, minOf(buffer.size, 512_001 - output.size()))
-                            if (count < 0) break
-                            output.write(buffer, 0, count)
-                        }
-                        buffer.fill(0)
-                        val bytes = output.toByteArray()
-                        require(bytes.size <= 512_000) { "Cookie file is too large." }
-                        try { bytes.toString(Charsets.UTF_8) } finally { bytes.fill(0) }
-                    } ?: throw IllegalArgumentException("Could not open the selected file.")
-                    SessionCookies.fromNetscape(text)
-                }
-                when (val validation = client.validate(cookies)) {
-                    is Outcome.Success -> {
-                        if (sessions.status.value.revision == expectedRevision) { client.clear(); source.clear() }
-                        mutable.value = if (sessions.saveIfRevision(validation.value, expectedRevision))
-                            AccountUiState(message = "Signed in. Your feeds are ready.")
-                        else AccountUiState(message = "Session changed during import. Please try again.")
-                    }
-                    is Outcome.Failure -> mutable.value = AccountUiState(message = when(validation.error) {
-                        VideoError.AuthExpired -> "This session is expired or not signed in. Export fresh cookies from youtube.com."
-                        VideoError.Network -> "Could not reach YouTube. Check your connection and try again."
-                        else -> "YouTube could not verify this session. Try a fresh cookies.txt export."
-                    })
-                }
-            } catch (e: CancellationException) { throw e }
-            catch (e: IllegalArgumentException) { mutable.value = AccountUiState(message = e.message ?: "Invalid cookie file.") }
-            catch (_: Exception) { mutable.value = AccountUiState(message = "Could not securely import this session. Please try again.") }
-        }
-    }
     fun loginResult(success: Boolean) {
-        mutable.value = AccountUiState(message = if (success) "Signed in. Your feeds are ready." else "Sign-in was cancelled. If Google blocks the browser, import cookies.txt instead.")
+        mutable.value = AccountUiState(message = if (success) "Signed in. Your feeds are ready." else "Sign-in was cancelled. If Google refuses the in-app browser, try Device-code sign-in.")
     }
     fun signOut() {
         operation?.cancel()

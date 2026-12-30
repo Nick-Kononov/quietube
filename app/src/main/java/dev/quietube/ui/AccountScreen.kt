@@ -36,7 +36,7 @@ import dev.quietube.data.Profile
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountScreen(session: SessionStatus, ui: AccountUiState, back: () -> Unit,
-    login: () -> Unit, import: () -> Unit, signOut: () -> Unit, deviceLogin: () -> Unit, cancelDeviceLogin: () -> Unit,
+    login: () -> Unit, signOut: () -> Unit, deviceLogin: () -> Unit, cancelDeviceLogin: () -> Unit,
     settings: () -> Unit, profile: Profile? = null) {
     var explain by rememberSaveable { mutableStateOf(false) }
     var confirmSignOut by rememberSaveable { mutableStateOf(false) }
@@ -61,16 +61,15 @@ fun AccountScreen(session: SessionStatus, ui: AccountUiState, back: () -> Unit,
             }
             AccountAction(Icons.Rounded.Settings, "Settings", action = settings)
             if (session.signedIn) AccountAction(Icons.AutoMirrored.Rounded.Login, "Sign in again", enabled = enabled, action = login)
-            AccountAction(Icons.Rounded.FileOpen, "Import cookies.txt", enabled = enabled, action = import)
             if (session.signedIn) AccountAction(Icons.AutoMirrored.Rounded.Logout, "Sign out", enabled = enabled, action = { confirmSignOut = true })
             AccountAction(Icons.Rounded.Tv, "Device-code sign-in", "Experimental · approve in your browser", enabled, deviceLogin)
             ui.deviceLogin?.let { DeviceLoginCard(it, cancelDeviceLogin) }
             if (ui.signingIn && ui.deviceLogin == null) TextButton(onClick = cancelDeviceLogin, modifier = Modifier.padding(horizontal = 12.dp)) { Text("Cancel sign-in") }
             AccountAction(Icons.Rounded.Info, "How sign-in works", action = { explain = !explain }, expanded = explain)
             if (explain) Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Google sign-in uses an isolated browser inside YouPoop. If Google blocks it, import a Netscape cookies.txt export from a browser signed in to youtube.com. A phone browser with a cookie-export extension can create it; a computer is optional.")
+                Text("Google sign-in uses an isolated browser inside YouPoop. If Google refuses it, use Device-code sign-in instead.")
                 Text("Device-code sign-in uses YouTube's experimental TV flow. Google's approval screen may identify it as YouTube on TV. Device-code tokens refresh automatically.")
-                Text("Cookies grant access to your Google session. They are encrypted on this phone and excluded from backups. Sign out removes the session, personal feeds, saved progress and caches. Your browser export remains yours to delete.")
+                Text("Cookies grant access to your Google session. They are encrypted on this phone and excluded from backups. Sign out removes the session, personal feeds, saved progress and caches.")
                 Text("The app saves cookie updates YouTube sends while your session remains valid. Google may still require a fresh sign-in.")
                 Text("Playback remains anonymous. Watch-history sync and dislike estimates are controlled in Settings; ratings and subscriptions are available in the player.")
             }

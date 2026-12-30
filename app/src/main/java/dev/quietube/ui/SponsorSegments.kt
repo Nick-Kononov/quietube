@@ -1,6 +1,11 @@
 package dev.quietube.ui
 
-import androidx.compose.foundation.Canvas
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -9,15 +14,10 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.withSave
 import com.materialkolor.blend.Blend
 import com.materialkolor.hct.Hct
 import dev.quietube.data.SegmentCategory
@@ -42,23 +42,45 @@ internal fun segmentColour(category: SegmentCategory, primary: Color): Color {
     return Color(Hct.from(hue.hue, maxOf(hue.chroma, 48.0), 60.0).toInt())
 }
 
-/** Segment ranges drawn over the time bar's track, leaving a hole where the scrubber is so it stays on top. */
-@Composable
-internal fun SegmentMarks(segments: List<SkipSegment>, duration: Long, span: TimeBarSpan, position: () -> Long, modifier: Modifier = Modifier) {
-    val primary = MaterialTheme.colorScheme.primary
-    Canvas(modifier.fillMaxSize()) {
-        if (duration <= 0) return@Canvas
-        val height = 4.dp.toPx()
-        val centre = (span.top + span.bottom) / 2f
-        val thumb = Path().apply { addOval(Rect(Offset(scrubX(span, position(), duration), centre), 6.5.dp.toPx())) }
-        clipPath(thumb, ClipOp.Difference) {
-            segments.forEach { segment ->
-                val left = scrubX(span, segment.startMs, duration)
-                val right = scrubX(span, segment.endMs, duration)
-                if (right - left >= 1f) drawRect(segmentColour(segment.category, primary).copy(alpha = .9f), Offset(left, centre - height / 2f), Size(right - left, height))
+/**
+ * Segment ranges drawn in the time bar's own overlay, so they slide, show and hide with it. Leaves a hole where the
+ * scrubber is so it stays on top.
+ */
+internal class SegmentMarks(private val density: Float, private val position: () -> Long, private val duration: () -> Long) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val thumb = Path()
+    private var shown: Pair<List<SkipSegment>, Color>? = null
+    private var colours = emptyList<Int>()
+
+    fun show(segments: List<SkipSegment>, primary: Color) {
+        if (shown == segments to primary) return
+        shown = segments to primary
+        colours = segments.map { segmentColour(it.category, primary).copy(alpha = .9f).toArgb() }
+        invalidateSelf()
+    }
+
+    override fun draw(canvas: Canvas) {
+        val segments = shown?.first.orEmpty()
+        val length = duration()
+        if (segments.isEmpty() || length <= 0) return
+        val span = TimeBarSpan(bounds.left.toFloat(), bounds.right.toFloat(), bounds.top.toFloat(), bounds.bottom.toFloat())
+        val centre = bounds.exactCenterY()
+        val half = 2 * density
+        thumb.rewind(); thumb.addCircle(scrubX(span, position(), length), centre, 6.5f * density, Path.Direction.CW)
+        canvas.withSave {
+            clipOutPath(thumb)
+            segments.forEachIndexed { i, segment ->
+                val left = scrubX(span, segment.startMs, length)
+                val right = scrubX(span, segment.endMs, length)
+                paint.color = colours[i]
+                if (right - left >= 1f) drawRect(left, centre - half, right, centre + half, paint)
             }
         }
     }
+
+    override fun setAlpha(alpha: Int) = Unit
+    override fun setColorFilter(filter: ColorFilter?) = Unit
+    @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
 }
 
 /** Offered while a show-only segment plays. */

@@ -1614,3 +1614,119 @@ logging, storage or authenticated requests.
 Bumped versionCode to 27 and versionName to 0.8.2. The manual retry was
 verified on 0.7.1. The new automatic recovery path has not been exercised
 on a device.
+
+## Keep segment marks on the sliding time bar
+
+Media3 hides its controls in two steps. The buttons fade first while the time
+bar slides down, then the bar stays alone at the bottom for about two seconds.
+The slide is a view translation, which triggers no layout callback, so the
+SponsorBlock marks and the chapter label stayed where the bar had been.
+
+The marks are now a drawable in the time bar's own view overlay instead of a
+Compose layer above the player. They move, appear and disappear with the bar
+by construction, and redraw when it does, so their per-frame scrubber tracking
+is gone. A first attempt that only copied the bar's translation still faded the
+marks out after Media3 had removed the bar at once. The chapter label is still
+Compose and follows the bar's translation while the controls show. No privacy
+change.
+
+## Resolve playback only on a tap
+
+"YouTube returned an unreadable response" appeared now and then on the phone.
+On an emulator the same message turned out to be YouTube's "Sign in to confirm
+you're not a bot". NewPipe reports that as a parsing error, so it was shown as
+a broken extractor. It now maps to the rate-limit message, which asks to try
+again later. The phone's own errors were not captured, so the match is likely
+rather than proven.
+
+On unmetered Wi-Fi up to six visible videos used to be resolved ahead of a tap.
+Each costs five or six anonymous requests, about half the wait being the
+related-videos page. The dwell had also drifted from 400 ms to 0–150 ms, so
+browsing alone could send many requests. YouTube publishes no safe limit, and
+stability matters more than the initial wait, so playback prefetch is gone.
+Details are requested when a video is opened, cast or played next, or when a
+channel is opened from a tile without a channel ID. On a Mac's connection that
+took 1.4–1.9 seconds after the first video.
+
+Results are still shared for an hour, so reopening a video sends nothing new.
+A failure is dropped as soon as it arrives and is never retried by itself.
+Titles, thumbnails and channel images still load slightly ahead on unmetered
+Wi-Fi. Privacy: videos that are only scrolled past no longer have their
+playback details requested. This lowers the number of anonymous requests; it
+can't guarantee that YouTube never asks for verification.
+
+## Update checks
+
+Releases are published on GitHub, but the app never said when there was a new
+one. Settings now has an Updates section: a manual check, an optional daily
+check and, when a newer release exists, a row that opens the release page. The
+update itself is still downloaded and installed by hand. Downloading
+and installing inside the app would need two install permissions and is left out
+for now.
+
+The daily check is off by default and runs when the app comes to the foreground,
+so there is no background work and no new permission or dependency. It announces
+each version once in a snackbar; Settings keeps offering it until it is
+installed. Only a successful check counts towards the day, so an offline start
+tries again next time.
+
+`AppUpdates` reads `api.github.com/repos/Nick-Kononov/quietube/releases/latest`
+through `ThirdPartyHttp`: no cookies, no redirects, a call timeout and a capped
+body. GitHub receives the IP address and OkHttp's default user agent, not the
+installed version. Drafts, prereleases and unexpected tags are ignored. The page
+the app opens is a constant, never an address from the response. If the
+repository is ever renamed, GitHub answers with a redirect and checks fail until
+the constant is updated.
+
+Versions compare by number, so 0.5.10 follows 0.5.9. An installed beta such as
+0.8.3-beta.1 is offered 0.8.3; betas themselves are never offered. The preference,
+the last check time and the version found are kept in their own DataStore. They
+say nothing about the account, so sign-out leaves them.
+
+Checked on an Android 16 emulator: a live check, an offline check, the snackbar
+and its link, the Settings row and 2× text. No newer release existed, so the
+"available" state used a version written into the app's preferences by hand. Not
+checked on a phone or on older Android versions.
+
+## Suggest another network when YouTube limits requests
+
+On the phone, YouTube's bot check went away after switching to mobile data or a
+VPN, so the block follows the network address at least in part. The rate-limit
+message now says so and suggests switching networks as well as waiting. The app
+never changes networks or retries by itself. No privacy change.
+
+## Google sign-in in the app's WebView
+
+Google refused the in-app sign-in after the email step ("This browser or app
+may not be secure"). The WebView claimed to be desktop Linux Chrome while
+running on a phone. Other open-source clients with a working in-app sign-in
+(Metrolist, InnerTune) keep WebView's own user agent, and Grayjay fixed the same
+refusal by updating its user agent, so the override is gone. API requests
+still use the desktop user agent.
+
+Sign-in now returns through YouTube's own sign-in handler, as those clients do.
+The WebView may also visit regional Google account hosts such as
+`accounts.google.co.uk`, which some accounts are redirected through; everything
+else stays blocked. The authenticated OkHttp allow-list is unchanged. Client
+hints and page scripts are not altered to hide the WebView, so Google can still
+refuse it.
+
+The owner confirmed that Google sign-in works with this build on 2026-12-31.
+Not checked: accounts redirected through a regional host.
+
+## Cookie file import removed
+
+With in-app Google sign-in working again, importing a cookies.txt file is gone:
+the Account action, the file picker and the Netscape parser. Sign-in is now
+Google in the WebView, with device-code sign-in as the fallback. Sessions that
+were imported earlier use the same encrypted storage and keep working. Earlier
+sections that mention the import describe older versions.
+
+The login screen no longer has a Close button and status text above the page;
+Back closes it. A session that can't be verified or saved shows a toast, and
+returning without signing in suggests device-code sign-in on the Account
+screen. No privacy change.
+
+Checked on an Android 16 emulator: the Account screen, the full-screen Google
+page and Back. The owner confirmed a complete sign-in after this removal. Not
+checked: a session imported by an older version.

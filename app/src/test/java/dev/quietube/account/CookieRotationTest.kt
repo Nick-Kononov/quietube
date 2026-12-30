@@ -31,13 +31,12 @@ class CookieRotationTest {
         val restored = SessionCookies.decoded("SAPISID=fake-primary; LOGIN_INFO=fake-login")
         assertTrue(restored.usable()); assertTrue(restored.encoded().startsWith("{"))
     }
-    @Test fun `cookie import preserves expiry after persistence`() {
-        val now = System.currentTimeMillis()/1000
-        val text = ".youtube.com\tTRUE\t/\tTRUE\t${now+60}\tSAPISID\tfake-primary\n.youtube.com\tTRUE\t/\tTRUE\t0\tLOGIN_INFO\tfake-login"
-        val restored = SessionCookies.decoded(SessionCookies.fromNetscape(text).encoded())
-        assertTrue(restored.usable((now+10)*1000)); assertFalse(restored.usable((now+120)*1000))
+    @Test fun `session stops being usable once a stored login cookie expires`() {
+        val start = System.currentTimeMillis()
+        val restored = SessionCookies.decoded(session().updated(listOf("SAPISID=fake-new; Domain=.youtube.com; Path=/; Max-Age=60"), start).encoded())
+        assertTrue(restored.usable(start+10_000)); assertFalse(restored.usable(start+120_000))
     }
-    @Test fun `malformed cookies and cookie attributes are not imported as values`() {
+    @Test fun `malformed cookies and cookie attributes are not stored as values`() {
         val original = session()
         val updated = original.updated(listOf("not-a-cookie", "SAPISID=bad value; Path=/", "SID=bad; Path=/elsewhere"))
         assertTrue(original.sameContents(updated)); assertNull(updated.value("Path")); assertNull(updated.value("Secure"))

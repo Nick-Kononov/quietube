@@ -27,11 +27,11 @@ YouTube session encrypted on the device. On the home screen the app is named
   fullscreen and pinch to fill the screen. Chapters and storyboard previews
   show on the seek bar. The player's accents take the thumbnail's colours, and
   in dark theme an ambient glow of the video sits behind it (both optional).
-- **Optional YouTube account**: sign in through an isolated WebView, an
-  experimental TV device-code flow, or a Netscape `cookies.txt` import. You
-  then get Home, Subscriptions, History, Watch Later, Liked videos and
-  Playlists, plus like, dislike and subscribe actions. Watch-history reporting
-  is optional; successful history updates are silent.
+- **Optional YouTube account**: sign in through an isolated WebView or an
+  experimental TV device-code flow. You then get Home, Subscriptions, History,
+  Watch Later, Liked videos and Playlists, plus like, dislike and subscribe
+  actions. Watch-history reporting is optional; successful history updates are
+  silent.
 - **Comments and descriptions**, with optional dislike estimates from
   [Return YouTube Dislike](https://returnyoutubedislike.com/) (off by default).
 - **SponsorBlock and DeArrow** (both off by default): skip or mark sponsor
@@ -52,6 +52,8 @@ YouTube session encrypted on the device. On the home screen the app is named
   renderer with no ads.
 - **Opens YouTube links**: shared and opened links for youtube.com and youtu.be,
   including timestamps.
+- **Update checks**: Settings can ask GitHub for the newest release and open its
+  download page. An optional daily check when you open the app is off by default.
 - **Material 3 Expressive interface**: System/Light/Dark themes, optional
   wallpaper colours, expressive controls and loading indicators, predictive
   back, a bottom bar on phones and a navigation rail on wider screens. Ratings
@@ -70,6 +72,9 @@ YouTube session encrypted on the device. On the home screen the app is named
 - To check original titles, Quietube sends clean watch links to YouTube’s
   public oEmbed endpoint without account credentials. The title lookup cache
   stays in memory and clears on sign-out.
+- Update checks run when you tap Check for updates, or once a day if you turn
+  that on. GitHub receives your IP address; no cookies, account data or
+  installed version are sent. Nothing is downloaded or installed.
 - Signed stream URLs stay in memory only.
 - Signing out deletes the session, its key, caches, local resume data and
   search history.
@@ -78,7 +83,7 @@ The [development log](docs/development-log.md) has the full details.
 
 ## Building
 
-Requirements: JDK 17, Android SDK Platform 37 and Build Tools 36. The Gradle
+Requirements: JDK 17, Android SDK Platform 37.2 and Build Tools 36. The Gradle
 wrapper is included. Set `sdk.dir` in `local.properties`, or set
 `ANDROID_HOME`.
 
@@ -166,7 +171,7 @@ app/src/main/java/dev/quietube/
     actions/  likes, subscriptions, history reporting, sync preferences
     oauth/    TV device-code flow (experimental)
   cast/       Play on TV: DIAL/Lounge and direct DLNA streaming
-  data/       VideoRepository, NewPipeExtractor source, comments, prefetching
+  data/       VideoRepository, NewPipeExtractor source, comments, lookahead
   di/         Hilt modules
   links/      YouTube link parsing
   playback/   Media3 service, player state, resume database

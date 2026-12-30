@@ -113,7 +113,7 @@ class ChannelArtwork internal constructor(private val index: ArtworkIndex, http:
         val request = Request.Builder().url("$endpoint?prettyPrint=false&fields=$fields")
             .header("User-Agent", InnerTubeClient.USER_AGENT).post(body.toRequestBody("application/json".toMediaType())).build()
         return client.newCall(request).await().use { response ->
-            if (response.code == 429) pausedUntil = System.currentTimeMillis() + PlaybackPrefetcher.RATE_LIMIT_PAUSE_MS
+            if (response.code == 429) pausedUntil = System.currentTimeMillis() + RATE_LIMIT_PAUSE_MS
             if (!response.isSuccessful) return null
             val source = response.body.source()
             if (source.request(32 * 1024L + 1)) return null

@@ -4,6 +4,7 @@ package dev.quietube
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.app.UiModeManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -58,6 +59,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toDrawable
+import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -69,6 +71,7 @@ import dev.quietube.account.actions.EngagementViewModel
 import dev.quietube.cast.CastPlayer
 import dev.quietube.cast.CastViewModel
 import dev.quietube.data.AccountFeed
+import dev.quietube.data.LATEST_RELEASE_PAGE
 import dev.quietube.data.TitleReplacements
 import dev.quietube.data.VideoRepository
 import dev.quietube.links.parseYouTubeLink
@@ -84,7 +87,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var originalTitles: dev.quietube.data.OriginalTitles
     @Inject lateinit var titleReplacements: TitleReplacements
     @Inject lateinit var videos: VideoRepository
-    @Inject lateinit var playbackCache: dev.quietube.data.PlaybackPrefetcher
+    @Inject lateinit var playbackCache: dev.quietube.data.PlaybackCache
     private var inPip by mutableStateOf(false)
     private var openPlayer by mutableStateOf(false)
     private var openSearch by mutableStateOf(false)
@@ -193,7 +196,7 @@ class MainActivity : ComponentActivity() {
             val layerShown = (playing.video != null || share.opening != null) && !(searchOpen && !sheet.expanded)
             val playerOpen = layerShown && sheet.expanded
             val playerCovers by rememberUpdatedState(playerOpen)
-            LaunchedEffect(currentRoute, playerOpen) { videos.prefetch(emptyList()); thumbnails.submit(emptyList()) }
+            LaunchedEffect(currentRoute, playerOpen) { thumbnails.submit(emptyList()) }
             SideEffect { updateFullscreen(playerOpen && landscape && !inPip) }
             DisposableEffect(playerOpen) {
                 onDispose {
@@ -265,7 +268,6 @@ class MainActivity : ComponentActivity() {
                                         val state by model.channel.collectAsStateWithLifecycle()
                                         LaunchedEffect(model) { if (state.channel == null && state.error == null) model.loadChannel(id) }
                                         ChannelScreen(state, { nav.popBackStack() }, { model.loadChannel(id) }, play,
-                                            { if (!playerCovers && nav.currentBackStackEntry == page) videos.prefetch(it) },
                                             { if (!playerCovers && nav.currentBackStackEntry == page) thumbnails.submit(it) })
                                     } }
                                     composable("search") { entry -> ScreenCard(entry, preview) { SearchDestination(nav, play, { playerCovers }) { searchExpanded = it } } }
@@ -299,11 +301,14 @@ class MainActivity : ComponentActivity() {
         val engagementState by engagement.state.collectAsStateWithLifecycle()
         val playing by playback.state.collectAsStateWithLifecycle()
         val castState by casting.state.collectAsStateWithLifecycle()
+        val updateNotice by account.updateNotice.collectAsStateWithLifecycle()
         ConsumeSnackbar(accountUi.message, snackbar, account::consumeMessage)
         ConsumeSnackbar(engagementState.message, snackbar, engagement::consumeMessage, engagementState.messageAction,
             engagementState.messageId.let { id -> { engagement.messageAction(id) } }, eventKey = engagementState.messageId)
         ConsumeSnackbar(playing.syncMessage, snackbar, playback::consumeMessage)
         ConsumeSnackbar(castState.message, snackbar, casting::consumeMessage)
+        // Timed, unlike the retry and undo actions: Settings keeps offering the update.
+        ConsumeSnackbar(updateNotice, snackbar, { account.consumeUpdateNotice() }, "View", ::openReleasePage, duration = SnackbarDuration.Long)
         ConsumeSnackbar(linkError, snackbar, consume = { linkError = null })
     }
 
@@ -350,7 +355,6 @@ class MainActivity : ComponentActivity() {
                 play = { url -> shown.playlist?.let { playback.queueNext(shown.videos.dropWhile { it.url != url }.drop(1)) }; play(url) },
                 playlist = { if (onTop()) feeds.open(it) },
                 back = { if (shown.playlist != null) feeds.back() else nav.popBackStack() },
-                prefetch = { if (onTop()) videos.prefetch(it) },
                 pullRefresh = { if (onTop()) feeds.pullRefresh() }, retry = { if (onTop()) feeds.retry() }, profile = profile,
                 reselect = reselections[pageKey] ?: 0, active = currentRoute == route && feed.feed == destination && !playerOpen,
                 thumbnailPrefetch = { if (onTop()) thumbnails.submit(it) })
@@ -371,11 +375,10 @@ class MainActivity : ComponentActivity() {
         val session by account.session.collectAsStateWithLifecycle()
         val accountUi by account.ui.collectAsStateWithLifecycle()
         val profile by account.profile.collectAsStateWithLifecycle()
-        val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(account::importFile) }
         val loginLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result -> account.loginResult(result.resultCode == Activity.RESULT_OK) }
         AccountScreen(session, accountUi, back = { nav.popBackStack() },
             login = { loginLauncher.launch(Intent(this, WebLoginActivity::class.java)) },
-            import = { filePicker.launch(arrayOf("text/*", "application/octet-stream", "*/*")) }, signOut = account::signOut,
+            signOut = account::signOut,
             deviceLogin = account::beginDeviceLogin, cancelDeviceLogin = account::cancelDeviceLogin, profile = profile, settings = goSettings)
     }
 
@@ -389,7 +392,8 @@ class MainActivity : ComponentActivity() {
             history = engagement::history, estimates = engagement::estimates, ambient = account::ambient, videoColours = account::videoColours,
             thirdParty = account.thirdParty.collectAsStateWithLifecycle().value, sponsorBlock = account::sponsorBlock, segmentMode = account::segmentMode,
             deArrow = account::deArrow, calm = account.calm.collectAsStateWithLifecycle().value, calmOption = account::calm,
-            searchSuggestions = search.suggestionsEnabled.collectAsStateWithLifecycle().value, suggestions = search::suggestions)
+            searchSuggestions = search.suggestionsEnabled.collectAsStateWithLifecycle().value, suggestions = search::suggestions,
+            updates = account.updates.collectAsStateWithLifecycle().value, automaticUpdates = account::automaticUpdates, checkUpdates = account::checkForUpdates, openUpdate = ::openReleasePage)
     }
 
     @Composable
@@ -398,7 +402,7 @@ class MainActivity : ComponentActivity() {
         val recent by search.recent.collectAsStateWithLifecycle()
         val onTop = { nav.currentDestination?.route == "search" && !playerCovers() }
         SearchScreen(state, recent, search::edit, search::search, search::more, search::clearHistory, play,
-            back = { nav.popBackStack() }, expandedChange = expandedChange, prefetch = { if (onTop()) videos.prefetch(it) },
+            back = { nav.popBackStack() }, expandedChange = expandedChange,
             thumbnailPrefetch = { if (onTop()) thumbnails.submit(it) }, reopen = search::reopen)
     }
 
@@ -444,11 +448,21 @@ class MainActivity : ComponentActivity() {
         }
         PlayerLayer(sheet, dock, playing, shownPlayer, connectionError, inPip, commentState, commentActions, engagementState, engagementActions,
             window, appearance, settings = goSettings, quality = playback::quality, play = play, toggle = playback::toggle, close = playback::close,
-            prefetch = { if (sheet.expanded) videos.prefetch(it) }, cast = castState, castActions = castActions, snackbar = snackbar,
+            cast = castState, castActions = castActions, snackbar = snackbar,
             thumbnailPrefetch = { if (sheet.expanded) thumbnails.submit(it) }, upNext = upNext)
     }
 
     private fun NavController.open(route: String) = navigate(route) { launchSingleTop = true }
+
+    private fun openReleasePage() {
+        try { startActivity(Intent(Intent.ACTION_VIEW, LATEST_RELEASE_PAGE.toUri())) }
+        catch (_: ActivityNotFoundException) { linkError = "No app can open the release page" }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        account.dailyUpdateCheck()
+    }
 
     override fun onResume() {
         super.onResume()

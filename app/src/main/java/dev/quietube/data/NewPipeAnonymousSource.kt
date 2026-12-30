@@ -21,6 +21,7 @@ import org.schabi.newpipe.extractor.comments.CommentsInfo
 import org.schabi.newpipe.extractor.exceptions.AgeRestrictedContentException
 import org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
+import org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
@@ -250,7 +251,8 @@ private val WHITESPACE = Regex("\\s+")
 internal fun mapExtractorError(error: Exception): VideoError = when (error) {
     is AgeRestrictedContentException -> VideoError.AgeRestricted
     is ContentNotAvailableException -> VideoError.ContentUnavailable
-    is ReCaptchaException -> VideoError.RateLimited
+    // The bot check is a ParsingException, but waiting fixes it and an extractor update does not.
+    is ReCaptchaException, is SignInConfirmNotBotException -> VideoError.RateLimited
     is HttpFailure -> if (error.status == 429) VideoError.RateLimited else VideoError.Network
     is IOException -> VideoError.Network
     else -> VideoError.ExtractionBroken

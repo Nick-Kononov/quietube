@@ -20,12 +20,10 @@ private const val WATCH_URL = "https://www.youtube.com/watch?v="
 
 private data class Viewport(val moving: Boolean, val visible: List<String>, val images: List<ThumbnailRequest>, val lookups: List<String>)
 
-/** Both queues use the same viewport. Only moving lists wait, so a fling skips intermediate cards. */
+/** Titles and images only; playback details wait for a tap. All lookups use the same viewport. Only moving lists wait, so a fling skips intermediate cards. */
 @OptIn(FlowPreview::class)
 @Composable
-internal fun PrefetchVisibleVideos(state: LazyListState, videos: List<Video>, prefetch: (List<String>) -> Unit,
-    thumbnails: (List<ThumbnailRequest>) -> Unit) {
-    val playback by rememberUpdatedState(prefetch)
+internal fun PrefetchVisibleVideos(state: LazyListState, videos: List<Video>, thumbnails: (List<ThumbnailRequest>) -> Unit) {
     val images by rememberUpdatedState(thumbnails)
     val items by rememberUpdatedState(videos)
     val padding = with(LocalDensity.current) { 40.dp.roundToPx() }
@@ -36,7 +34,6 @@ internal fun PrefetchVisibleVideos(state: LazyListState, videos: List<Video>, pr
     LaunchedEffect(state, padding, avatarSize, avatars, artwork, titles) {
         val titleLookups = mutableMapOf<String, Job>()
         val lookups = mutableMapOf<String, Job>()
-        var previous: List<String>? = null
         snapshotFlow {
             val layout = state.layoutInfo
             val visible = layout.visibleItemsInfo.mapNotNull { (it.key as? String)?.takeIf { key -> key.startsWith(WATCH_URL) } }
@@ -52,10 +49,6 @@ internal fun PrefetchVisibleVideos(state: LazyListState, videos: List<Video>, pr
                 val nearby = nearbyVideos(items, urls).map { it.url }
                 titleLookups.keys.filter { it !in nearby && it !in urls }.forEach { titleLookups.remove(it)?.cancel() }
                 nearby.forEach { url -> videoId(url)?.let { id -> titleLookups.getOrPut(url) { launch { titles.get(id, speculative = true) } } } }
-            }
-            if (previous != urls) {
-                playback(urls)
-                previous = urls
             }
         }
     }
