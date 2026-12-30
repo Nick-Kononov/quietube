@@ -63,8 +63,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:$okhttpVersion")
     implementation("io.coil-kt.coil3:coil-compose:3.6.3")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
-    implementation("com.google.dagger:hilt-android:2.60.1")
-    ksp("com.google.dagger:hilt-compiler:2.60.1")
+    implementation("com.google.dagger:hilt-android:2.61")
+    ksp("com.google.dagger:hilt-compiler:2.61")
     implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.0")
     implementation("org.jsoup:jsoup:1.23.2") // Same version already used by NewPipe; plain comment text from HTML.
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
