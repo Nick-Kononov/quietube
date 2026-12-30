@@ -27,11 +27,11 @@ YouTube session encrypted on the device. On the home screen the app is named
   fullscreen and pinch to fill the screen. Chapters and storyboard previews
   show on the seek bar. The player's accents take the thumbnail's colours, and
   in dark theme an ambient glow of the video sits behind it (both optional).
-- **Optional YouTube account**: sign in through an isolated WebView, an
-  experimental TV device-code flow, or a Netscape `cookies.txt` import. You
-  then get Home, Subscriptions, History, Watch Later, Liked videos and
-  Playlists, plus like, dislike and subscribe actions. Watch-history reporting
-  is optional; successful history updates are silent.
+- **Optional YouTube account**: sign in through an isolated WebView or an
+  experimental TV device-code flow. You then get Home, Subscriptions, History,
+  Watch Later, Liked videos and Playlists, plus like, dislike and subscribe
+  actions. Watch-history reporting is optional; successful history updates are
+  silent.
 - **Comments and descriptions**, with optional dislike estimates from
   [Return YouTube Dislike](https://returnyoutubedislike.com/) (off by default).
 - **SponsorBlock and DeArrow** (both off by default): skip or mark sponsor

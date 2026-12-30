@@ -1694,3 +1694,39 @@ On the phone, YouTube's bot check went away after switching to mobile data or a
 VPN, so the block follows the network address at least in part. The rate-limit
 message now says so and suggests switching networks as well as waiting. The app
 never changes networks or retries by itself. No privacy change.
+
+## Google sign-in in the app's WebView
+
+Google refused the in-app sign-in after the email step ("This browser or app
+may not be secure"). The WebView claimed to be desktop Linux Chrome while
+running on a phone. Other open-source clients with a working in-app sign-in
+(Metrolist, InnerTune) keep WebView's own user agent, and Grayjay fixed the same
+refusal by updating its user agent, so the override is gone. API requests
+still use the desktop user agent.
+
+Sign-in now returns through YouTube's own sign-in handler, as those clients do.
+The WebView may also visit regional Google account hosts such as
+`accounts.google.co.uk`, which some accounts are redirected through; everything
+else stays blocked. The authenticated OkHttp allow-list is unchanged. Client
+hints and page scripts are not altered to hide the WebView, so Google can still
+refuse it.
+
+The owner confirmed that Google sign-in works with this build on 2026-12-31.
+Not checked: accounts redirected through a regional host.
+
+## Cookie file import removed
+
+With in-app Google sign-in working again, importing a cookies.txt file is gone:
+the Account action, the file picker and the Netscape parser. Sign-in is now
+Google in the WebView, with device-code sign-in as the fallback. Sessions that
+were imported earlier use the same encrypted storage and keep working. Earlier
+sections that mention the import describe older versions.
+
+The login screen no longer has a Close button and status text above the page;
+Back closes it. A session that can't be verified or saved shows a toast, and
+returning without signing in suggests device-code sign-in on the Account
+screen. No privacy change.
+
+Checked on an Android 16 emulator: the Account screen, the full-screen Google
+page and Back. The owner confirmed a complete sign-in after this removal. Not
+checked: a session imported by an older version.

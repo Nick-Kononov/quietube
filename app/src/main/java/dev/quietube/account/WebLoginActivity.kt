@@ -9,9 +9,8 @@ import android.os.Bundle
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.*
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.TextView
+import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
@@ -32,31 +31,27 @@ class WebLoginActivity : ComponentActivity() {
     @Inject lateinit var client: InnerTubeClient
     private var browser: WebView? = null
     private var capturing = false
-    private lateinit var status: TextView
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         WebView.setWebContentsDebuggingEnabled(false)
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 50, 0, 40); setBackgroundColor(Color.rgb(16, 18, 21)) }
-        val close = Button(this).apply { text = "Close / use cookies.txt import"; setOnClickListener { finish() } }
-        status = TextView(this).apply { setTextColor(Color.WHITE); setPadding(24, 12, 24, 12); text = "Sign in to Google. If this browser is blocked, close it and import cookies.txt from your desktop browser." }
+        val layout = FrameLayout(this).apply { setBackgroundColor(Color.rgb(16, 18, 21)) }
         ViewCompat.setOnApplyWindowInsetsListener(layout) { view, insets ->
             val padding = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
             view.setPadding(padding.left, padding.top, padding.right, padding.bottom)
             insets
         }
-        layout.addView(close); layout.addView(status)
         setContentView(layout)
         lifecycleScope.launch {
             clearLoginData(this@WebLoginActivity)
             if (isFinishing) return@launch
             val web = WebView(this@WebLoginActivity)
             browser = web
+            // Keep WebView's own user agent: Google refused sign-in on the owner's Pixel when this claimed to be desktop Chrome.
             web.settings.apply {
                 javaScriptEnabled = true; domStorageEnabled = true
-                userAgentString = InnerTubeClient.USER_AGENT
                 allowFileAccess = false; allowContentAccess = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 setSupportMultipleWindows(false)
@@ -64,9 +59,7 @@ class WebLoginActivity : ComponentActivity() {
             CookieManager.getInstance().apply { setAcceptCookie(true); setAcceptThirdPartyCookies(web, true) }
             web.webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                    val url = request.url
-                    val host = url.host.orEmpty()
-                    return url.scheme != "https" || !(host == "youtube.com" || host.endsWith(".youtube.com") || host == "google.com" || host.endsWith(".google.com"))
+                    return !WebLoginUrls.allowed(request.url.scheme, request.url.host)
                 }
                 override fun onPageFinished(view: WebView, url: String) {
                     if (capturing || Uri.parse(url).host !in setOf("www.youtube.com", "m.youtube.com", "youtube.com")) return
@@ -74,31 +67,31 @@ class WebLoginActivity : ComponentActivity() {
                     val cookies = try { SessionCookies.fromHeader(header) } catch (_: Exception) { return }
                     val expectedRevision = sessions.status.value.revision
                     capturing = true
-                    status.text = "Verifying your YouTube session…"
                     lifecycleScope.launch {
                         try {
                             when (val validation = client.validate(cookies)) {
                                 is Outcome.Success -> {
                                     if (sessions.status.value.revision == expectedRevision) client.clear()
                                     if (!sessions.saveIfRevision(validation.value, expectedRevision)) {
-                                        capturing = false; status.text = "The session changed. Close this browser and try again."
+                                        capturing = false; notify("The session changed. Go back and try again.")
                                         return@launch
                                     }
                                     browser?.stopLoading(); browser?.clearCache(true)
                                     clearLoginData(this@WebLoginActivity)
                                     setResult(Activity.RESULT_OK); finish()
                                 }
-                                is Outcome.Failure -> { capturing = false; status.text = "Could not verify the YouTube session yet. Finish signing in, or use cookies.txt import." }
+                                is Outcome.Failure -> { capturing = false; notify("Could not verify the YouTube session yet. Finish signing in, or go back and try Device-code sign-in.") }
                             }
                         } catch (e: CancellationException) { throw e }
-                        catch (_: Exception) { capturing = false; status.text = "Could not securely save this session. Please try cookies.txt import." }
+                        catch (_: Exception) { capturing = false; notify("Could not securely save this session. Go back and try again.") }
                     }
                 }
             }
-            layout.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
-            web.loadUrl("https://accounts.google.com/ServiceLogin?continue=https://www.youtube.com")
+            layout.addView(web, FrameLayout.LayoutParams(-1, -1))
+            web.loadUrl(WebLoginUrls.START)
         }
     }
+    private fun notify(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     override fun onDestroy() {
         browser?.let { web ->
             web.stopLoading(); web.clearHistory(); web.clearCache(true)
@@ -119,4 +112,13 @@ internal suspend fun clearLoginData(context: Context) {
             if (continuation.isActive) continuation.resume(Unit)
         }
     }
+}
+
+internal object WebLoginUrls {
+    // Returns through YouTube's own sign-in handler, so YouTube sets its session cookies before the page is read.
+    const val START = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Ddesktop%26next%3D%252F"
+    // Google passes some regions through hosts such as accounts.google.co.uk.
+    private val REGIONAL_ACCOUNTS = Regex("accounts\\.google\\.(com?\\.)?[a-z]{2}")
+    fun allowed(scheme: String?, host: String?): Boolean = scheme == "https" && host != null &&
+        (listOf("youtube.com", "google.com").any { host == it || host.endsWith(".$it") } || REGIONAL_ACCOUNTS.matches(host))
 }
