@@ -15,6 +15,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.session.*
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -26,6 +28,7 @@ import dev.quietube.links.videoId
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import okhttp3.OkHttpClient
 
@@ -50,6 +53,11 @@ class PlaybackService : MediaSessionService() {
     private var resolution: Job? = null
     private var ticker: Job? = null
     private var details: PlaybackDetails? = null
+    private var extrasError: VideoError? = null
+    /** YouTube refused this video's separate tracks; its HLS version plays instead. */
+    private var useHls = false
+    /** A refusal follows the guest identity, so later videos skip the separate tracks until that identity is renewed. */
+    private var hlsFirst = false
     private var quality: Int? = null
     private var retryCount = 0
     private var services = ThirdPartySettings()
@@ -75,6 +83,7 @@ class PlaybackService : MediaSessionService() {
         // Chunks are megabytes long: keep the connect/read timeouts but drop the whole-call limit, which would cut slow links mid-chunk.
         val streaming = http.newBuilder().callTimeout(0, TimeUnit.SECONDS).build()
         sources = DefaultMediaSourceFactory(ChunkedDataSource.Factory(OkHttpDataSource.Factory(streaming).setUserAgent(ExtractorDownloader.USER_AGENT).setTransferListener(metrics)))
+            .setLoadErrorHandlingPolicy(StreamErrorPolicy())
         player = ExoPlayer.Builder(this).setMediaSourceFactory(sources).build().apply {
             setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             setHandleAudioBecomingNoisy(true)
@@ -106,10 +115,17 @@ class PlaybackService : MediaSessionService() {
                     val status = generateSequence<Throwable>(error) { it.cause }
                         .filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
                     val failure = playbackFailure(status, error.errorCode)
-                    val url = details?.video?.url
+                    val current = details
+                    if (current != null && failure == VideoError.StreamRejected && !useHls && StreamSelector.hls(current) != null) {
+                        useHls = true; hlsFirst = true
+                        prepare(current, player.currentPosition, player.playWhenReady)
+                        return
+                    }
+                    val url = current?.video?.url
                     if (url != null && failure.refreshable) {
                         // Evict even on the last failure so a manual retry gets fresh URLs.
-                        repository.invalidatePlayback(url)
+                        repository.renewPlayback(url)
+                        hlsFirst = false
                         if (retryCount == 0) {
                             retryCount++
                             resolve(url, player.currentPosition, player.playWhenReady, resetRetries = false)
@@ -202,6 +218,7 @@ class PlaybackService : MediaSessionService() {
         savePosition()
         player.stop()
         player.clearMediaItems()
+        extrasError = null; useHls = false
         if (resetRetries) { retryCount = 0; details = null; metrics?.requested() }
         if (segments.url != url) { segmentsJob?.cancel(); segments = SegmentsFor(url, emptyList()); unskipped.clear() }
         store.mutable.value = PlaybackState(video = details?.video ?: Video(url, "Loading video…", "", null, -1, -1, null), resolving = true)
@@ -211,18 +228,41 @@ class PlaybackService : MediaSessionService() {
                 is Outcome.Failure -> store.mutable.update { it.copy(resolving = false, error = result.error) }
                 is Outcome.Success -> {
                     details = result.value
+                    useHls = hlsFirst && StreamSelector.hls(result.value) != null
                     metrics?.resolved()
                     val saved = start ?: withContext(Dispatchers.IO) { positions.position(result.value.video.url) } ?: repository.resumePosition(result.value.video.url) ?: 0L
                     prepare(result.value, playbackStart(start, saved, result.value.video.durationSeconds, result.value.video.isLive), play)
                     loadSegments()
+                    loadExtras(result.value)
                 }
+            }
+        }
+    }
+    /** Part of [resolution], so another video or closing the player cancels it. */
+    private suspend fun loadExtras(started: PlaybackDetails) {
+        if (started.pending == null) return
+        // This answer is several hundred kilobytes; let the first frames have the connection.
+        withTimeoutOrNull(EXTRAS_WAIT_MS) { store.state.first { !it.buffering || it.error != null } }
+        when (val result = repository.playbackExtras(started)) {
+            is Outcome.Failure -> {
+                extrasError = result.error
+                store.mutable.update { it.copy(loadingExtras = false, extrasError = result.error) }
+            }
+            is Outcome.Success -> {
+                val value = result.value
+                details = value
+                store.mutable.update { it.copy(video = value.video, related = value.related, description = value.description, chapters = value.chapters,
+                    storyboard = value.storyboard, loadingExtras = false) }
+                // A very short video can end before its related videos are known.
+                if (player.playbackState == Player.STATE_ENDED && store.state.value.upNext == null) scheduleNext()
             }
         }
     }
 
     private fun prepare(value: PlaybackDetails, start: Long, play: Boolean) {
         val height = quality ?: defaultQuality()
-        val selected = StreamSelector.select(value, height)
+        val split = StreamSelector.select(value, height)
+        val selected = if (useHls) StreamSelector.hls(value) else split
         if (selected == null) {
             store.mutable.update { it.copy(resolving = false, error = VideoError.ContentUnavailable) }
             return
@@ -240,9 +280,9 @@ class PlaybackService : MediaSessionService() {
             .setPreferredAudioLanguages(*listOfNotNull(originalLanguage).toTypedArray())
             .setPreferredAudioRoleFlags(C.ROLE_FLAG_MAIN)
             .setMaxVideoSize(Int.MAX_VALUE, height).setForceHighestSupportedBitrate(true).build()
-        store.mutable.value = PlaybackState(video = value.video, related = value.related, description = value.description,
+        store.mutable.value = PlaybackState(video = value.video, related = value.related, loadingExtras = value.pending != null && extrasError == null, extrasError = extrasError, description = value.description,
             chapters = value.chapters, storyboard = value.storyboard, segments = markedSegments(), autoSkip = services.skipped, qualities = StreamSelector.qualities(value), manualQuality = quality,
-            selectedHeight = selected.video.height, buffering = true, playWhenReady = play)
+            selectedHeight = split?.video?.height ?: 0, buffering = true, playWhenReady = play)
         previousMs = start.coerceAtLeast(0)
         player.setMediaSource(combined, start.coerceAtLeast(0))
         player.prepare()
@@ -355,7 +395,20 @@ class PlaybackService : MediaSessionService() {
         const val PLAY_NEXT = "dev.quietube.PLAY_NEXT"
         const val CANCEL_NEXT = "dev.quietube.CANCEL_NEXT"
         private const val AUTOPLAY_DELAY_MS = 5_000L
+        private const val EXTRAS_WAIT_MS = 2_000L
         private const val MAX_QUEUE = 200
+    }
+}
+
+/**
+ * YouTube refuses long ranges of the separate tracks to some guests, for every attempt. The default policy would repeat
+ * the request for about six seconds before [Player.Listener.onPlayerError] gets to choose another stream.
+ */
+private class StreamErrorPolicy : DefaultLoadErrorHandlingPolicy() {
+    override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+        val refused = generateSequence<Throwable>(loadErrorInfo.exception) { it.cause }
+            .any { it is HttpDataSource.InvalidResponseCodeException && it.responseCode in setOf(403, 410) && youtubeContentLength(it.dataSpec.uri) != null }
+        return if (refused) C.TIME_UNSET else super.getRetryDelayMsFor(loadErrorInfo)
     }
 }
 

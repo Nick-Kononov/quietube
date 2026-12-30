@@ -24,14 +24,18 @@ data class PlaybackDetails(
     val description: String? = null,
     val chapters: List<Chapter> = emptyList(),
     val storyboard: Storyboard? = null,
+    /** Set while related videos, chapters, likes and the like are still to be fetched with [AnonymousSource.extras]. */
+    val pending: Continuation? = null,
 )
 data class StreamSelection(val video: StreamVariant, val audio: StreamVariant? = null)
 
 /** Prefer split adaptive tracks at the best allowed resolution, then muxed tracks. */
 object StreamSelector {
+    /** One adaptive stream with both tracks; the player caps its height. */
+    fun hls(details: PlaybackDetails): StreamSelection? =
+        details.hlsUrl?.let { StreamSelection(StreamVariant(it, "application/x-mpegURL", delivery = Delivery.Hls)) }
     fun select(details: PlaybackDetails, maximumHeight: Int): StreamSelection? {
-        if (details.video.isLive && details.hlsUrl != null)
-            return StreamSelection(StreamVariant(details.hlsUrl, "application/x-mpegURL", delivery = Delivery.Hls))
+        if (details.video.isLive) hls(details)?.let { return it }
         val audio = selectAudio(details)
         // A muxed track may contain a localized dub. Keep explicit original audio
         // when split video is available, even if a muxed stream has higher resolution.
@@ -44,7 +48,7 @@ object StreamSelector {
                 .thenBy { it.codec.startsWith("avc") || it.codec.startsWith("h264") }
                 .thenBy { it.mimeType == "video/mp4" }.thenBy { it.bitrate })
         if (video != null) return StreamSelection(video, audio.takeIf { video.videoOnly })
-        details.hlsUrl?.let { return StreamSelection(StreamVariant(it, "application/x-mpegURL", delivery = Delivery.Hls)) }
+        hls(details)?.let { return it }
         details.dashUrl?.let { return StreamSelection(StreamVariant(it, "application/dash+xml", delivery = Delivery.Dash)) }
         return null
     }

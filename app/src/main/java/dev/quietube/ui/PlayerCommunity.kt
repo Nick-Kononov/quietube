@@ -23,15 +23,16 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.quietube.data.Comment
 import dev.quietube.data.Video
+import dev.quietube.data.VideoError
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun PlayerCommunity(comments: CommentsState, more: () -> Unit, refresh: () -> Unit, pullRefresh: () -> Unit, related: List<Video>,
-    play: (String) -> Unit, modifier: Modifier = Modifier, active: Boolean = true, thumbnailPrefetch: (List<ThumbnailRequest>) -> Unit = {}) {
+internal fun PlayerCommunity(comments: CommentsState, more: () -> Unit, refresh: () -> Unit, pullRefresh: () -> Unit, related: List<Video>, loading: Boolean, failure: VideoError?,
+    reload: () -> Unit, play: (String) -> Unit, preload: (List<String>) -> Unit, modifier: Modifier = Modifier, active: Boolean = true, thumbnailPrefetch: (List<ThumbnailRequest>) -> Unit = {}) {
     val relatedList = rememberLazyListState()
     val pager = rememberPagerState(initialPage = 0, pageCount = { 2 })
     if (active && pager.currentPage == 1) {
-        PrefetchVisibleVideos(relatedList, related, thumbnailPrefetch)
+        PrefetchVisibleVideos(relatedList, related, preload, thumbnailPrefetch)
     }
     val scope = rememberCoroutineScope()
     Column(modifier.fillMaxWidth()) {
@@ -44,7 +45,9 @@ internal fun PlayerCommunity(comments: CommentsState, more: () -> Unit, refresh:
         HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.Top) { page ->
             if (page == 0) CommentList(comments, more, refresh, pullRefresh)
             else LazyColumn(Modifier.fillMaxSize(), state = relatedList, contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                if (related.isEmpty()) item { StatusMessage(Icons.Rounded.VideoLibrary, "No related videos available.") }
+                if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) }
+                else if (failure != null) item { StatusMessage(Icons.Rounded.CloudOff, "Related videos unavailable", failure.message(), "Reload video", reload) }
+                else if (related.isEmpty()) item { StatusMessage(Icons.Rounded.VideoLibrary, "No related videos available.") }
                 items(related, key = { it.url }) { video -> VideoCard(video) { play(video.url) } }
             }
         }

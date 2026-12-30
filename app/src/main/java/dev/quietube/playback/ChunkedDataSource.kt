@@ -7,6 +7,10 @@ import androidx.media3.common.C
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
+import dev.quietube.account.await
+import dev.quietube.data.ExtractorDownloader
+import okhttp3.OkHttpClient
+import okhttp3.Request
 
 /**
  * googlevideo throttles open-ended byte ranges to roughly real-time speed (measured 5.6 Mbps,
@@ -86,3 +90,10 @@ internal fun youtubeContentLength(uri: Uri): Long? =
     if (uri.scheme == "https" && uri.host?.endsWith(".googlevideo.com") == true && uri.path == "/videoplayback")
         uri.getQueryParameter("clen")?.toLongOrNull()?.takeIf { it > 0 }
     else null
+
+/** Some guests may only read the first megabyte of a track. Asks for a normal first chunk and closes it unread. */
+internal suspend fun acceptsLongRange(client: OkHttpClient, url: String, contentLength: Long?): Boolean {
+    val last = minOf(ChunkedDataSource.CHUNK_BYTES, contentLength ?: return true) - 1
+    val request = Request.Builder().url(url).header("User-Agent", ExtractorDownloader.USER_AGENT).header("Range", "bytes=0-$last").build()
+    return client.newCall(request).await().use { it.code != 403 && it.code != 410 }
+}

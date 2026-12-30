@@ -1730,3 +1730,45 @@ screen. No privacy change.
 Checked on an Android 16 emulator: the Account screen, the full-screen Google
 page and Back. The owner confirmed a complete sign-in after this removal. Not
 checked: a session imported by an older version.
+
+## Start playback after one request and preload again
+
+Starting a video sometimes took six to ten seconds. Two separate waits caused it.
+
+The extractor sends five requests per video, one after another (six for the
+first), and playback waited for all of them. Only one, the player answer,
+contains the streams. `ExtractorDownloader` now lets a playback extraction send
+just that one. The web client's optional metadata is skipped, and the
+related-videos page is requested once the first frames are showing, by replaying
+the player answer into a second extraction. Related videos, chapters, likes, the
+date, the uploader's image and the full description appear a moment later. If
+that request fails the video keeps playing and Related offers a reload. The date
+now comes from the related-videos page and can differ by a day from before.
+
+The longer wait was YouTube refusing the media itself. YouTube is running an
+experiment on guest identities: in it, any request beyond about the first
+megabyte of a separate video or audio track gets a 403, for almost every video.
+From a Mac, about half of the new guests were affected, whichever requests were
+sent. Media3 repeated the refused request for about six seconds before the app
+extracted new URLs. A 403 or 410 on such a track is now final at once, and the
+player switches to the HLS version from the same player answer, which affected
+guests may read in full. No new guest or player request is needed, and later
+videos start with HLS right away until the guest identity is renewed. Casting
+straight to a TV needs the separate tracks, so it checks that they can be read
+first and tries as a new guest up to twice.
+
+The guest identity that YouTube hands out used to be requested twice per video.
+One is now kept for up to six hours, in memory only. It is dropped on sign-out,
+after a bot check and when both kinds of stream are refused. Privacy: videos
+opened within those hours can be linked to one another by YouTube as the same
+guest, as in a browser without an account. They were already linkable by IP
+address. Nothing about the account is attached to it.
+
+With one request per video, preloading is back. On unmetered Wi-Fi the first
+three videos on screen get their streams, one at a time, once the list has
+rested for half a second. It stops at 100 videos an hour. A 429 or a bot check
+pauses preloading together with title and channel-image lookups for ten minutes;
+taps still go through. YouTube's "try again later" answer now counts as rate
+limiting instead of a missing video. Privacy: videos that stay on screen have
+their playback details requested again, without the account. This makes the bot
+check less likely but can't rule it out.

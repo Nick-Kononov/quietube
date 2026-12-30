@@ -23,15 +23,14 @@ internal fun embedTitle(body: String): String? {
 
 /** YouTube's public embed metadata usually keeps the uploader's title even when browse returns a translation. */
 @Singleton
-class OriginalTitles internal constructor(http: OkHttpClient, private val endpoint: HttpUrl, private val unmetered: () -> Boolean) {
-    @Inject constructor(http: OkHttpClient, network: NetworkStatus) :
-        this(http, "https://www.youtube.com/oembed".toHttpUrl(), network::onUnmeteredWifi)
+class OriginalTitles internal constructor(http: OkHttpClient, private val endpoint: HttpUrl, private val limit: RateLimitPause, private val unmetered: () -> Boolean) {
+    @Inject constructor(http: OkHttpClient, network: NetworkStatus, limit: RateLimitPause) :
+        this(http, "https://www.youtube.com/oembed".toHttpUrl(), limit, network::onUnmeteredWifi)
 
     private val client = http.newBuilder().cookieJar(CookieJar.NO_COOKIES).followRedirects(false).followSslRedirects(false)
         .callTimeout(4, TimeUnit.SECONDS).build()
     private val locks = Array(64) { Mutex() }
     private val slots = Semaphore(3)
-    @Volatile private var pausedUntil = 0L
     @Volatile private var answers = AnswerCache<String?>(3_600_000L)
     fun cached(id: String) = answers.get(id)?.value
     // Outstanding lookups can only write to the old cache after sign-out.
@@ -45,12 +44,12 @@ class OriginalTitles internal constructor(http: OkHttpClient, private val endpoi
             locks[Math.floorMod(id.hashCode(), locks.size)].withLock {
                 cache.get(id)?.let { return@withLock it.value }
                 slots.withPermit {
-                    if (cache !== answers || System.currentTimeMillis() < pausedUntil || (speculative && !unmetered())) return@withPermit null
+                    if (cache !== answers || limit.active || (speculative && !unmetered())) return@withPermit null
                     try {
                         val url = endpoint.newBuilder().addQueryParameter("url", "https://www.youtube.com/watch?v=$id")
                             .addQueryParameter("format", "json").build()
                         client.newCall(Request.Builder().url(url).build()).await().use { response ->
-                            if (response.code == 429) pausedUntil = System.currentTimeMillis() + RATE_LIMIT_PAUSE_MS
+                            if (response.code == 429) limit.trip()
                             if (response.code == 404 || response.code == 401) cache.put(id, null)
                             if (!response.isSuccessful || cache !== answers) return@use null
                             val source = response.body.source()

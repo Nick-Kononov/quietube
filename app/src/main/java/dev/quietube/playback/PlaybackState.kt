@@ -22,6 +22,9 @@ data class PlaybackState(
     val selectedHeight: Int = 0,
     val actualHeight: Int = 0,
     val related: List<Video> = emptyList(),
+    /** Playback starts before related videos, chapters and the like are known; [extrasError] says why they stayed away. */
+    val loadingExtras: Boolean = false,
+    val extrasError: VideoError? = null,
     val error: VideoError? = null,
     val description: String? = null,
     val syncMessage: String? = null,

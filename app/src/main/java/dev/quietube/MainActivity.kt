@@ -196,7 +196,7 @@ class MainActivity : ComponentActivity() {
             val layerShown = (playing.video != null || share.opening != null) && !(searchOpen && !sheet.expanded)
             val playerOpen = layerShown && sheet.expanded
             val playerCovers by rememberUpdatedState(playerOpen)
-            LaunchedEffect(currentRoute, playerOpen) { thumbnails.submit(emptyList()) }
+            LaunchedEffect(currentRoute, playerOpen) { videos.preload(emptyList()); thumbnails.submit(emptyList()) }
             SideEffect { updateFullscreen(playerOpen && landscape && !inPip) }
             DisposableEffect(playerOpen) {
                 onDispose {
@@ -268,6 +268,7 @@ class MainActivity : ComponentActivity() {
                                         val state by model.channel.collectAsStateWithLifecycle()
                                         LaunchedEffect(model) { if (state.channel == null && state.error == null) model.loadChannel(id) }
                                         ChannelScreen(state, { nav.popBackStack() }, { model.loadChannel(id) }, play,
+                                            { if (!playerCovers && nav.currentBackStackEntry == page) videos.preload(it) },
                                             { if (!playerCovers && nav.currentBackStackEntry == page) thumbnails.submit(it) })
                                     } }
                                     composable("search") { entry -> ScreenCard(entry, preview) { SearchDestination(nav, play, { playerCovers }) { searchExpanded = it } } }
@@ -355,6 +356,7 @@ class MainActivity : ComponentActivity() {
                 play = { url -> shown.playlist?.let { playback.queueNext(shown.videos.dropWhile { it.url != url }.drop(1)) }; play(url) },
                 playlist = { if (onTop()) feeds.open(it) },
                 back = { if (shown.playlist != null) feeds.back() else nav.popBackStack() },
+                preload = { if (onTop()) videos.preload(it) },
                 pullRefresh = { if (onTop()) feeds.pullRefresh() }, retry = { if (onTop()) feeds.retry() }, profile = profile,
                 reselect = reselections[pageKey] ?: 0, active = currentRoute == route && feed.feed == destination && !playerOpen,
                 thumbnailPrefetch = { if (onTop()) thumbnails.submit(it) })
@@ -402,7 +404,7 @@ class MainActivity : ComponentActivity() {
         val recent by search.recent.collectAsStateWithLifecycle()
         val onTop = { nav.currentDestination?.route == "search" && !playerCovers() }
         SearchScreen(state, recent, search::edit, search::search, search::more, search::clearHistory, play,
-            back = { nav.popBackStack() }, expandedChange = expandedChange,
+            back = { nav.popBackStack() }, expandedChange = expandedChange, preload = { if (onTop()) videos.preload(it) },
             thumbnailPrefetch = { if (onTop()) thumbnails.submit(it) }, reopen = search::reopen)
     }
 
@@ -448,7 +450,7 @@ class MainActivity : ComponentActivity() {
         }
         PlayerLayer(sheet, dock, playing, shownPlayer, connectionError, inPip, commentState, commentActions, engagementState, engagementActions,
             window, appearance, settings = goSettings, quality = playback::quality, play = play, toggle = playback::toggle, close = playback::close,
-            cast = castState, castActions = castActions, snackbar = snackbar,
+            preload = { if (sheet.expanded) videos.preload(it) }, cast = castState, castActions = castActions, snackbar = snackbar,
             thumbnailPrefetch = { if (sheet.expanded) thumbnails.submit(it) }, upNext = upNext)
     }
 

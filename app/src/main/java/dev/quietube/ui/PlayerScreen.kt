@@ -99,7 +99,7 @@ private class LayerGeometry { var travel = 1f; var detailsVisible = 0f }
 internal fun PlayerLayer(sheet: PlayerSheetState, dock: Rect?, state: PlaybackState, player: Player?, connectionError: Boolean, inPip: Boolean,
     comments: CommentsState, commentActions: CommentActions, engagement: EngagementState, engagementActions: EngagementActions,
     window: PlayerWindow, appearance: AppearanceSettings, settings: () -> Unit, quality: (Int?) -> Unit, play: (String) -> Unit,
-    toggle: () -> Unit, close: () -> Unit, cast: CastState = CastState(), castActions: CastActions? = null,
+    toggle: () -> Unit, close: () -> Unit, preload: (List<String>) -> Unit = {}, cast: CastState = CastState(), castActions: CastActions? = null,
     snackbar: SnackbarHostState? = null, thumbnailPrefetch: (List<ThumbnailRequest>) -> Unit = {}, upNext: UpNextActions? = null) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -172,7 +172,7 @@ internal fun PlayerLayer(sheet: PlayerSheetState, dock: Rect?, state: PlaybackSt
             MaterialExpressiveTheme(colorScheme = detailsScheme, motionScheme = MaterialTheme.motionScheme, shapes = MaterialTheme.shapes, typography = MaterialTheme.typography) {
                 CompositionLocalProvider(LocalContentColor provides detailsScheme.onSurface) {
                     PlayerDetails(state, connectionError, comments, commentActions, engagement, engagementActions, cast, castActions, snackbar,
-                        detailsExpanded, { detailsExpanded = !detailsExpanded }, play, active = open && sheet.expanded,
+                        detailsExpanded, { detailsExpanded = !detailsExpanded }, play, preload, active = open && sheet.expanded,
                         thumbnailPrefetch = thumbnailPrefetch, modifier = Modifier.padding(bottom = bottomInset))
                 }
             }
@@ -499,7 +499,7 @@ private fun MiniControls(state: PlaybackState, toggle: () -> Unit, close: () -> 
 @Composable
 private fun PlayerDetails(state: PlaybackState, connectionError: Boolean, comments: CommentsState, commentActions: CommentActions,
     engagement: EngagementState, engagementActions: EngagementActions, cast: CastState, castActions: CastActions?, snackbar: SnackbarHostState?,
-    detailsExpanded: Boolean, toggleDetails: () -> Unit, play: (String) -> Unit, active: Boolean,
+    detailsExpanded: Boolean, toggleDetails: () -> Unit, play: (String) -> Unit, preload: (List<String>) -> Unit, active: Boolean,
     thumbnailPrefetch: (List<ThumbnailRequest>) -> Unit, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     Column(modifier.fillMaxSize()) {
@@ -526,7 +526,8 @@ private fun PlayerDetails(state: PlaybackState, connectionError: Boolean, commen
             TextButton(onClick = { state.video?.url?.let(play) }) { Text("Retry playback") }
         }
         key(state.video?.url) {
-            PlayerCommunity(comments, commentActions.more, commentActions.refresh, commentActions.pullRefresh, state.related, play, Modifier.weight(1f), active = active, thumbnailPrefetch = thumbnailPrefetch)
+            PlayerCommunity(comments, commentActions.more, commentActions.refresh, commentActions.pullRefresh, state.related, state.loadingExtras, state.extrasError,
+                { state.video?.url?.let(play) }, play, preload, Modifier.weight(1f), active = active, thumbnailPrefetch = thumbnailPrefetch)
         }
     }
 }

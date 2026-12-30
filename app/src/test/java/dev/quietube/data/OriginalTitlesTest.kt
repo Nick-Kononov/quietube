@@ -28,7 +28,7 @@ class OriginalTitlesTest {
     @Test fun deduplicatesUsesOnlyCleanWatchLinkAndClearsOnSignOut() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("""{"title":"Русское название"}"""))
-            val source = OriginalTitles(OkHttpClient(), server.url("/oembed")) { false }
+            val source = OriginalTitles(OkHttpClient(), server.url("/oembed"), RateLimitPause { 0L }) { false }
             assertNull(source.get(id, speculative = true))
             assertNull(source.get("invalid"))
             assertEquals(0, server.requestCount)
@@ -52,9 +52,11 @@ class OriginalTitlesTest {
             server.enqueue(MockResponse().setBody("not json"))
             server.enqueue(MockResponse().setBody("x".repeat(16_385)))
             server.enqueue(MockResponse().setResponseCode(429))
-            val source = OriginalTitles(OkHttpClient(), server.url("/oembed")) { true }
+            val limit = RateLimitPause { 0L }
+            val source = OriginalTitles(OkHttpClient(), server.url("/oembed"), limit) { true }
             repeat(5) { assertNull(source.get(id)) }
             assertEquals(4, server.requestCount)
+            assertTrue("Other optional requests pause too", limit.active)
         }
     }
 }

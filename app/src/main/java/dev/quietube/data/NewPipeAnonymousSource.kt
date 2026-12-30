@@ -18,6 +18,7 @@ import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.comments.CommentsInfo
+import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.exceptions.AgeRestrictedContentException
 import org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
@@ -38,6 +39,8 @@ import org.schabi.newpipe.extractor.stream.StreamType
 private class ChannelCursor(val id: String, val tab: ListLinkHandler, val page: Page) : Continuation
 private class CommentCursor(val url: String, val page: Page) : Continuation
 private class PlaylistCursor(val id: String, val page: Page) : Continuation
+/** Holds signed stream URLs: memory only, and deliberately not a data class so it can't be printed. */
+private class PlayerCursor(val player: Response) : Continuation
 
 private data class SearchContinuation(val query: String, val page: Page) : Continuation
 private val DIGITS = Regex("[0-9]+")
@@ -48,12 +51,14 @@ private fun StreamInfoItem.toVideo() = Video(url, name, uploaderName.orEmpty(), 
     channelAvatar = uploaderAvatars.orEmpty().maxByOrNull { it.height }?.url)
 
 @Singleton
-class NewPipeAnonymousSource @Inject constructor(private val downloader: ExtractorDownloader) : AnonymousSource {
+class NewPipeAnonymousSource @Inject constructor(private val downloader: ExtractorDownloader, private val limit: RateLimitPause) : AnonymousSource {
     // All use, including lazy initialization of extractor global state, happens on IO.
     private val service by lazy {
         NewPipe.init(downloader, Localization("en", "US"), ContentCountry("US"))
         ServiceList.YouTube
     }
+    private fun failure(e: Exception) = Outcome.Failure(mapExtractorError(e).also { if (it == VideoError.RateLimited) limit.trip() })
+    override fun forgetGuest() = downloader.forgetGuest()
 
     override suspend fun comments(url: String, continuation: Continuation?): Outcome<CommentPage> = withContext(Dispatchers.IO) {
         try {
@@ -73,7 +78,7 @@ class NewPipeAnonymousSource @Inject constructor(private val downloader: Extract
             Outcome.Success(CommentPage(comments, page.nextPage?.takeIf { Page.isValid(it) }?.let { CommentCursor(url, it) },
                 total = info?.commentsCount?.takeIf { it >= 0 }, skippedItems = skipped))
         } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { Outcome.Failure(mapExtractorError(e)) }
+        catch (e: Exception) { failure(e) }
     }
 
     override suspend fun channel(id: String, continuation: Continuation?): Outcome<ChannelPage> = withContext(Dispatchers.IO) {
@@ -97,7 +102,7 @@ class NewPipeAnonymousSource @Inject constructor(private val downloader: Extract
             if (videos.isEmpty() && (page.items.isNotEmpty() || page.errors.isNotEmpty())) Outcome.Failure(VideoError.ExtractionBroken)
             else Outcome.Success(ChannelPage(channel, VideoPage(videos, page.nextPage?.takeIf { Page.isValid(it) }?.let { ChannelCursor(id, tab, it) })))
         } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { Outcome.Failure(mapExtractorError(e)) }
+        catch (e: Exception) { failure(e) }
     }
 
     override suspend fun playlist(id: String, continuation: Continuation?): Outcome<VideoPage> = withContext(Dispatchers.IO) {
@@ -115,62 +120,83 @@ class NewPipeAnonymousSource @Inject constructor(private val downloader: Extract
             else Outcome.Success(VideoPage(videos, page.nextPage?.takeIf { Page.isValid(it) }?.let { PlaylistCursor(id, it) },
                 skippedItems = page.errors.isNotEmpty()))
         } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { Outcome.Failure(mapExtractorError(e)) }
+        catch (e: Exception) { failure(e) }
     }
 
     override suspend fun playback(url: String): Outcome<PlaybackDetails> = withContext(Dispatchers.IO) {
         try {
-            val info = StreamInfo.getInfo(service, url)
-            val video = Video(info.url, info.name, info.uploaderName.orEmpty(),
-                info.thumbnails.maxByOrNull { it.height }?.url, info.duration,
-                info.viewCount, info.textualUploadDate, info.streamType.isLive(), channelId = channelIdFromUrl(info.uploaderUrl),
-                channelAvatar = info.uploaderAvatars.orEmpty().maxByOrNull { it.height }?.url, likeCount = info.likeCount.takeIf { it >= 0 })
-            fun delivery(stream: Stream): Delivery = when (stream.deliveryMethod) {
-                DeliveryMethod.DASH -> Delivery.Dash
-                DeliveryMethod.HLS -> Delivery.Hls
-                else -> Delivery.Progressive
-            }
-            val videos = (info.videoOnlyStreams + info.videoStreams).mapNotNull { stream ->
-                try {
-                    if (!stream.isUrl || stream.content.isBlank()) null
-                    else StreamVariant(stream.content, stream.format?.mimeType,
-                        stream.height.takeIf { it > 0 } ?: DIGITS.find(stream.getResolution())?.value?.toIntOrNull() ?: 0,
-                        stream.bitrate, stream.isVideoOnly(), stream.codec.orEmpty(), delivery(stream))
-                } catch (_: Exception) { null }
-            }
-            val audio = info.audioStreams.mapNotNull { stream ->
-                try {
-                    if (!stream.isUrl || stream.content.isBlank()) null
-                    else StreamVariant(stream.content, stream.format?.mimeType, bitrate = stream.averageBitrate,
-                        delivery = delivery(stream), audioRole = when (stream.audioTrackType) {
-                            AudioTrackType.ORIGINAL -> AudioRole.Original
-                            AudioTrackType.DUBBED -> AudioRole.Dubbed
-                            AudioTrackType.DESCRIPTIVE -> AudioRole.Descriptive
-                            AudioTrackType.SECONDARY -> AudioRole.Secondary
-                            else -> AudioRole.Unknown
-                        }, audioLanguage = stream.audioLocale?.toLanguageTag())
-                } catch (_: Exception) { null }
-            }
-            val related = info.relatedItems.filterIsInstance<StreamInfoItem>()
-                .mapNotNull { item -> try { item.toVideo() } catch (_: Exception) { null } }.distinctBy { it.url }
-            val durationMs = info.duration * 1000
-            // Chapters and previews are extras: a parser change there must not cost playback.
-            val chapters = try {
-                normalizeChapters(info.streamSegments.orEmpty().mapNotNull { s -> s.title?.let { Chapter(it, s.startTimeSeconds * 1000L) } }, durationMs)
-            } catch (_: Exception) { emptyList() }
-            val storyboard = try {
-                chooseStoryboard(info.previewFrames.orEmpty().map { f ->
-                    Storyboard(f.urls.orEmpty(), f.frameWidth, f.frameHeight, f.totalCount,
-                        f.durationPerFrame.toLong().takeIf { it > 0 } ?: (durationMs / f.totalCount.coerceAtLeast(1)), f.framesPerPageX, f.framesPerPageY)
-                })
-            } catch (_: Exception) { null }
-            val details = PlaybackDetails(video, videos, audio, info.hlsUrl?.takeIf { it.isNotBlank() },
-                info.dashMpdUrl?.takeIf { it.isNotBlank() }, related, videoDescription(info.description),
-                chapters.takeUnless { video.isLive }.orEmpty(), storyboard.takeUnless { video.isLive })
+            val youtube = service
+            val call = PlaybackCall()
+            val details = playbackDetails(downloader.during(call) { StreamInfo.getInfo(youtube, url) })
             if (StreamSelector.select(details, 1080) == null) Outcome.Failure(VideoError.ContentUnavailable)
-            else Outcome.Success(details)
+            else Outcome.Success(details.copy(pending = call.player?.let(::PlayerCursor)))
         } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { Outcome.Failure(mapExtractorError(e)) }
+        catch (e: Exception) {
+            failure(e).also {
+                // The guest identity may be what YouTube objects to; the next attempt starts with a new one.
+                if (e is HttpFailure || it.error == VideoError.RateLimited || it.error == VideoError.ExtractionBroken) downloader.forgetGuest()
+            }
+        }
+    }
+
+    override suspend fun extras(details: PlaybackDetails): Outcome<PlaybackDetails> = withContext(Dispatchers.IO) {
+        try {
+            val cursor = details.pending as? PlayerCursor ?: return@withContext Outcome.Success(details)
+            val youtube = service
+            val full = playbackDetails(downloader.during(PlaybackCall(cursor.player)) { StreamInfo.getInfo(youtube, details.video.url) })
+            // Keep the streams that are already playing.
+            Outcome.Success(full.copy(videoStreams = details.videoStreams, audioStreams = details.audioStreams, hlsUrl = details.hlsUrl, dashUrl = details.dashUrl))
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { failure(e) }
+    }
+
+    private fun playbackDetails(info: StreamInfo): PlaybackDetails {
+        val video = Video(info.url, info.name, info.uploaderName.orEmpty(),
+            info.thumbnails.maxByOrNull { it.height }?.url, info.duration,
+            info.viewCount, info.textualUploadDate, info.streamType.isLive(), channelId = channelIdFromUrl(info.uploaderUrl),
+            channelAvatar = info.uploaderAvatars.orEmpty().maxByOrNull { it.height }?.url, likeCount = info.likeCount.takeIf { it >= 0 })
+        fun delivery(stream: Stream): Delivery = when (stream.deliveryMethod) {
+            DeliveryMethod.DASH -> Delivery.Dash
+            DeliveryMethod.HLS -> Delivery.Hls
+            else -> Delivery.Progressive
+        }
+        val videos = (info.videoOnlyStreams + info.videoStreams).mapNotNull { stream ->
+            try {
+                if (!stream.isUrl || stream.content.isBlank()) null
+                else StreamVariant(stream.content, stream.format?.mimeType,
+                    stream.height.takeIf { it > 0 } ?: DIGITS.find(stream.getResolution())?.value?.toIntOrNull() ?: 0,
+                    stream.bitrate, stream.isVideoOnly(), stream.codec.orEmpty(), delivery(stream))
+            } catch (_: Exception) { null }
+        }
+        val audio = info.audioStreams.mapNotNull { stream ->
+            try {
+                if (!stream.isUrl || stream.content.isBlank()) null
+                else StreamVariant(stream.content, stream.format?.mimeType, bitrate = stream.averageBitrate,
+                    delivery = delivery(stream), audioRole = when (stream.audioTrackType) {
+                        AudioTrackType.ORIGINAL -> AudioRole.Original
+                        AudioTrackType.DUBBED -> AudioRole.Dubbed
+                        AudioTrackType.DESCRIPTIVE -> AudioRole.Descriptive
+                        AudioTrackType.SECONDARY -> AudioRole.Secondary
+                        else -> AudioRole.Unknown
+                    }, audioLanguage = stream.audioLocale?.toLanguageTag())
+            } catch (_: Exception) { null }
+        }
+        val related = info.relatedItems.filterIsInstance<StreamInfoItem>()
+            .mapNotNull { item -> try { item.toVideo() } catch (_: Exception) { null } }.distinctBy { it.url }
+        val durationMs = info.duration * 1000
+        // Chapters and previews are extras: a parser change there must not cost playback.
+        val chapters = try {
+            normalizeChapters(info.streamSegments.orEmpty().mapNotNull { s -> s.title?.let { Chapter(it, s.startTimeSeconds * 1000L) } }, durationMs)
+        } catch (_: Exception) { emptyList() }
+        val storyboard = try {
+            chooseStoryboard(info.previewFrames.orEmpty().map { f ->
+                Storyboard(f.urls.orEmpty(), f.frameWidth, f.frameHeight, f.totalCount,
+                    f.durationPerFrame.toLong().takeIf { it > 0 } ?: (durationMs / f.totalCount.coerceAtLeast(1)), f.framesPerPageX, f.framesPerPageY)
+            })
+        } catch (_: Exception) { null }
+        return PlaybackDetails(video, videos, audio, info.hlsUrl?.takeIf { it.isNotBlank() },
+            info.dashMpdUrl?.takeIf { it.isNotBlank() }, related, videoDescription(info.description),
+            chapters.takeUnless { video.isLive }.orEmpty(), storyboard.takeUnless { video.isLive })
     }
 
     private val suggestionCache = object : LinkedHashMap<String, List<String>>(64, 0.75f, true) {
@@ -238,7 +264,7 @@ class NewPipeAnonymousSource @Inject constructor(private val downloader: Extract
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Outcome.Failure(mapExtractorError(e))
+            failure(e)
         }
     }
 }
@@ -250,7 +276,8 @@ private val WHITESPACE = Regex("\\s+")
 
 internal fun mapExtractorError(error: Exception): VideoError = when (error) {
     is AgeRestrictedContentException -> VideoError.AgeRestricted
-    is ContentNotAvailableException -> VideoError.ContentUnavailable
+    // YouTube words an exhausted guest session like a missing video: "This content isn't available, try again later."
+    is ContentNotAvailableException -> if (error.message?.contains("try again later", ignoreCase = true) == true) VideoError.RateLimited else VideoError.ContentUnavailable
     // The bot check is a ParsingException, but waiting fixes it and an extractor update does not.
     is ReCaptchaException, is SignInConfirmNotBotException -> VideoError.RateLimited
     is HttpFailure -> if (error.status == 429) VideoError.RateLimited else VideoError.Network
