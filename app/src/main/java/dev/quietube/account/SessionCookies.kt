@@ -41,7 +41,7 @@ class SessionCookies private constructor(private val values: Map<String, String>
         private fun checked(values: Map<String, String>, expiry: Map<String, Long> = emptyMap(), now: Long = System.currentTimeMillis()): SessionCookies {
             require(values.all { valid(it.key, it.value) }) { "Invalid cookie format." }
             return SessionCookies(values, expiry).also { require(it.usable(now)) {
-                "No usable YouTube sign-in session found. Sign in again or import fresh cookies."
+                "No usable YouTube sign-in session found. Sign in again."
             } }
         }
         fun fromHeader(header: String): SessionCookies {
@@ -61,23 +61,6 @@ class SessionCookies private constructor(private val values: Map<String, String>
                 cookie.expires?.let { expires[cookie.name] = it }
             }
             return checked(values, expires)
-        }
-        fun fromNetscape(text: String, nowSeconds: Long = System.currentTimeMillis() / 1000): SessionCookies {
-            require(text.length <= 512_000) { "Cookie file is too large." }
-            val values = linkedMapOf<String, String>(); val expires = linkedMapOf<String, Long>()
-            text.lineSequence().forEach { raw ->
-                val line = raw.removePrefix("\uFEFF").removePrefix("#HttpOnly_").trimEnd('\r')
-                if (line.isBlank() || line.startsWith('#')) return@forEach
-                val cols = line.split('\t', limit=7)
-                require(cols.size == 7) { "Expected a Netscape cookies.txt file with seven tab-separated columns." }
-                if (cols[0].lowercase().removePrefix(".") !in setOf("youtube.com", "www.youtube.com") || cols[2] != "/") return@forEach
-                val expiry = cols[4].toLongOrNull() ?: throw IllegalArgumentException("Invalid cookie expiration.")
-                if (expiry != 0L && expiry <= nowSeconds) return@forEach
-                require(expiry in 0..Long.MAX_VALUE/1000 && valid(cols[5], cols[6])) { "Invalid cookie format." }
-                values[cols[5]] = cols[6]
-                if (expiry > 0) expires[cols[5]] = expiry * 1000 else expires.remove(cols[5])
-            }
-            return checked(values, expires, nowSeconds*1000)
         }
     }
 }

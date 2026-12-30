@@ -369,11 +369,10 @@ class MainActivity : ComponentActivity() {
         val session by account.session.collectAsStateWithLifecycle()
         val accountUi by account.ui.collectAsStateWithLifecycle()
         val profile by account.profile.collectAsStateWithLifecycle()
-        val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(account::importFile) }
         val loginLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result -> account.loginResult(result.resultCode == Activity.RESULT_OK) }
         AccountScreen(session, accountUi, back = { nav.popBackStack() },
             login = { loginLauncher.launch(Intent(this, WebLoginActivity::class.java)) },
-            import = { filePicker.launch(arrayOf("text/*", "application/octet-stream", "*/*")) }, signOut = account::signOut,
+            signOut = account::signOut,
             deviceLogin = account::beginDeviceLogin, cancelDeviceLogin = account::cancelDeviceLogin, profile = profile, settings = goSettings)
     }
 

@@ -1662,16 +1662,26 @@ may not be secure"). The WebView claimed to be desktop Linux Chrome while
 running on a phone. Other open-source clients with a working in-app sign-in
 (Metrolist, InnerTune) keep WebView's own user agent, and Grayjay fixed the same
 refusal by updating its user agent, so the override is gone. API requests
-still use the desktop user agent, as they do for imported cookies.
+still use the desktop user agent.
 
 Sign-in now returns through YouTube's own sign-in handler, as those clients do.
 The WebView may also visit regional Google account hosts such as
 `accounts.google.co.uk`, which some accounts are redirected through; everything
-else stays blocked. The authenticated OkHttp allow-list is unchanged. If Google
-still refuses, the screen says so and points to device-code sign-in and
-cookies.txt import. Client hints and page scripts are not altered to hide the
+else stays blocked. The authenticated OkHttp allow-list is unchanged. Client hints and page scripts are not altered to hide the
 WebView, so Google can still refuse it.
 
 The owner confirmed that Google sign-in works with this build on 2026-12-31.
-Not checked: accounts redirected through a regional host, and the refusal
-message.
+Not checked: accounts redirected through a regional host.
+
+## Cookie file import removed
+
+With in-app Google sign-in working again, importing a cookies.txt file is gone:
+the Account action, the file picker and the Netscape parser. Sign-in is now
+Google in the WebView, with device-code sign-in as the fallback. Sessions that
+were imported earlier use the same encrypted storage and keep working. Earlier
+sections that mention the import describe older versions.
+
+The login screen no longer has a Close button and status text above the page;
+Back closes it. A session that can't be verified or saved shows a toast, and
+returning without signing in suggests device-code sign-in on the Account
+screen. No privacy change.

@@ -21,10 +21,4 @@ class WebLoginUrlsTest {
             .forEach { assertFalse(it.toString(), WebLoginUrls.allowed("https", it)) }
         assertFalse(WebLoginUrls.allowed("http", "accounts.google.com")); assertFalse(WebLoginUrls.allowed("intent", "m.youtube.com")); assertFalse(WebLoginUrls.allowed(null, "youtube.com"))
     }
-    @Test fun recognisesGooglesRefusalPage() {
-        assertTrue(WebLoginUrls.rejected("https://accounts.google.com/v3/signin/rejected?continue=x&rrk=46"))
-        assertTrue(WebLoginUrls.rejected("https://accounts.google.com/signin/rejected"))
-        assertFalse(WebLoginUrls.rejected("https://accounts.google.com/v3/signin/identifier?next=/rejected"))
-        assertFalse(WebLoginUrls.rejected("https://www.youtube.com/rejected")); assertFalse(WebLoginUrls.rejected("not a url"))
-    }
 }
