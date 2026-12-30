@@ -52,6 +52,8 @@ YouTube session encrypted on the device. On the home screen the app is named
   renderer with no ads.
 - **Opens YouTube links**: shared and opened links for youtube.com and youtu.be,
   including timestamps.
+- **Update checks**: Settings can ask GitHub for the newest release and open its
+  download page. An optional daily check when you open the app is off by default.
 - **Material 3 Expressive interface**: System/Light/Dark themes, optional
   wallpaper colours, expressive controls and loading indicators, predictive
   back, a bottom bar on phones and a navigation rail on wider screens. Ratings
@@ -70,6 +72,9 @@ YouTube session encrypted on the device. On the home screen the app is named
 - To check original titles, Quietube sends clean watch links to YouTube’s
   public oEmbed endpoint without account credentials. The title lookup cache
   stays in memory and clears on sign-out.
+- Update checks run when you tap Check for updates, or once a day if you turn
+  that on. GitHub receives your IP address; no cookies, account data or
+  installed version are sent. Nothing is downloaded or installed.
 - Signed stream URLs stay in memory only.
 - Signing out deletes the session, its key, caches, local resume data and
   search history.

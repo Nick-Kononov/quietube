@@ -4,6 +4,7 @@ package dev.quietube
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.app.UiModeManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -58,6 +59,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toDrawable
+import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -69,6 +71,7 @@ import dev.quietube.account.actions.EngagementViewModel
 import dev.quietube.cast.CastPlayer
 import dev.quietube.cast.CastViewModel
 import dev.quietube.data.AccountFeed
+import dev.quietube.data.LATEST_RELEASE_PAGE
 import dev.quietube.data.TitleReplacements
 import dev.quietube.data.VideoRepository
 import dev.quietube.links.parseYouTubeLink
@@ -298,11 +301,14 @@ class MainActivity : ComponentActivity() {
         val engagementState by engagement.state.collectAsStateWithLifecycle()
         val playing by playback.state.collectAsStateWithLifecycle()
         val castState by casting.state.collectAsStateWithLifecycle()
+        val updateNotice by account.updateNotice.collectAsStateWithLifecycle()
         ConsumeSnackbar(accountUi.message, snackbar, account::consumeMessage)
         ConsumeSnackbar(engagementState.message, snackbar, engagement::consumeMessage, engagementState.messageAction,
             engagementState.messageId.let { id -> { engagement.messageAction(id) } }, eventKey = engagementState.messageId)
         ConsumeSnackbar(playing.syncMessage, snackbar, playback::consumeMessage)
         ConsumeSnackbar(castState.message, snackbar, casting::consumeMessage)
+        // Timed, unlike the retry and undo actions: Settings keeps offering the update.
+        ConsumeSnackbar(updateNotice, snackbar, { account.consumeUpdateNotice() }, "View", ::openReleasePage, duration = SnackbarDuration.Long)
         ConsumeSnackbar(linkError, snackbar, consume = { linkError = null })
     }
 
@@ -387,7 +393,8 @@ class MainActivity : ComponentActivity() {
             history = engagement::history, estimates = engagement::estimates, ambient = account::ambient, videoColours = account::videoColours,
             thirdParty = account.thirdParty.collectAsStateWithLifecycle().value, sponsorBlock = account::sponsorBlock, segmentMode = account::segmentMode,
             deArrow = account::deArrow, calm = account.calm.collectAsStateWithLifecycle().value, calmOption = account::calm,
-            searchSuggestions = search.suggestionsEnabled.collectAsStateWithLifecycle().value, suggestions = search::suggestions)
+            searchSuggestions = search.suggestionsEnabled.collectAsStateWithLifecycle().value, suggestions = search::suggestions,
+            updates = account.updates.collectAsStateWithLifecycle().value, automaticUpdates = account::automaticUpdates, checkUpdates = account::checkForUpdates, openUpdate = ::openReleasePage)
     }
 
     @Composable
@@ -447,6 +454,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun NavController.open(route: String) = navigate(route) { launchSingleTop = true }
+
+    private fun openReleasePage() {
+        try { startActivity(Intent(Intent.ACTION_VIEW, LATEST_RELEASE_PAGE.toUri())) }
+        catch (_: ActivityNotFoundException) { linkError = "No app can open the release page" }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        account.dailyUpdateCheck()
+    }
 
     override fun onResume() {
         super.onResume()
