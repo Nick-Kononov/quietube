@@ -8,7 +8,7 @@ plugins {
 val okhttpVersion = "5.5.1"
 android {
     namespace = "dev.quietube"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig {
         applicationId = "dev.quietube"
         minSdk = 26

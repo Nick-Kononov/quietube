@@ -78,7 +78,7 @@ The [development log](docs/development-log.md) has the full details.
 
 ## Building
 
-Requirements: JDK 17, Android SDK Platform 37 and Build Tools 36. The Gradle
+Requirements: JDK 17, Android SDK Platform 37.2 and Build Tools 36. The Gradle
 wrapper is included. Set `sdk.dir` in `local.properties`, or set
 `ANDROID_HOME`.
 

@@ -14,7 +14,7 @@ module: `:app`.
 ./gradlew assembleRelease                       # R8-shrunk build for daily use
 ```
 
-Requirements: JDK 17, Android SDK Platform 37, Build Tools 36. `local.properties`
+Requirements: JDK 17, Android SDK Platform 37.2, Build Tools 36. `local.properties`
 (with `sdk.dir`) is machine-specific and git-ignored.
 
 ## Workflow
