@@ -1687,3 +1687,10 @@ Checked on an Android 16 emulator: a live check, an offline check, the snackbar
 and its link, the Settings row and 2× text. No newer release existed, so the
 "available" state used a version written into the app's preferences by hand. Not
 checked on a phone or on older Android versions.
+
+## Suggest another network when YouTube limits requests
+
+On the phone, YouTube's bot check went away after switching to mobile data or a
+VPN, so the block follows the network address at least in part. The rate-limit
+message now says so and suggests switching networks as well as waiting. The app
+never changes networks or retries by itself. No privacy change.
