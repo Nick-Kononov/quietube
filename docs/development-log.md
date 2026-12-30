@@ -1655,6 +1655,39 @@ Wi-Fi. Privacy: videos that are only scrolled past no longer have their
 playback details requested. This lowers the number of anonymous requests; it
 can't guarantee that YouTube never asks for verification.
 
+## Update checks
+
+Releases are published on GitHub, but the app never said when there was a new
+one. Settings now has an Updates section: a manual check, an optional daily
+check and, when a newer release exists, a row that opens the release page. The
+update itself is still downloaded and installed by hand. Downloading
+and installing inside the app would need two install permissions and is left out
+for now.
+
+The daily check is off by default and runs when the app comes to the foreground,
+so there is no background work and no new permission or dependency. It announces
+each version once in a snackbar; Settings keeps offering it until it is
+installed. Only a successful check counts towards the day, so an offline start
+tries again next time.
+
+`AppUpdates` reads `api.github.com/repos/Nick-Kononov/quietube/releases/latest`
+through `ThirdPartyHttp`: no cookies, no redirects, a call timeout and a capped
+body. GitHub receives the IP address and OkHttp's default user agent, not the
+installed version. Drafts, prereleases and unexpected tags are ignored. The page
+the app opens is a constant, never an address from the response. If the
+repository is ever renamed, GitHub answers with a redirect and checks fail until
+the constant is updated.
+
+Versions compare by number, so 0.5.10 follows 0.5.9. An installed beta such as
+0.8.3-beta.1 is offered 0.8.3; betas themselves are never offered. The preference,
+the last check time and the version found are kept in their own DataStore. They
+say nothing about the account, so sign-out leaves them.
+
+Checked on an Android 16 emulator: a live check, an offline check, the snackbar
+and its link, the Settings row and 2× text. No newer release existed, so the
+"available" state used a version written into the app's preferences by hand. Not
+checked on a phone or on older Android versions.
+
 ## Google sign-in in the app's WebView
 
 Google refused the in-app sign-in after the email step ("This browser or app
@@ -1667,8 +1700,9 @@ still use the desktop user agent.
 Sign-in now returns through YouTube's own sign-in handler, as those clients do.
 The WebView may also visit regional Google account hosts such as
 `accounts.google.co.uk`, which some accounts are redirected through; everything
-else stays blocked. The authenticated OkHttp allow-list is unchanged. Client hints and page scripts are not altered to hide the
-WebView, so Google can still refuse it.
+else stays blocked. The authenticated OkHttp allow-list is unchanged. Client
+hints and page scripts are not altered to hide the WebView, so Google can still
+refuse it.
 
 The owner confirmed that Google sign-in works with this build on 2026-12-31.
 Not checked: accounts redirected through a regional host.
@@ -1685,3 +1719,6 @@ The login screen no longer has a Close button and status text above the page;
 Back closes it. A session that can't be verified or saved shows a toast, and
 returning without signing in suggests device-code sign-in on the Account
 screen. No privacy change.
+
+Checked on an Android 16 emulator: the Account screen, the full-screen Google
+page and Back. Not checked: a complete sign-in after this removal.

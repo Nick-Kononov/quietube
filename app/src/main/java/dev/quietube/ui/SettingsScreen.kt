@@ -1,6 +1,7 @@
 package dev.quietube.ui
 
 import android.os.Build
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -12,7 +13,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.quietube.account.actions.SyncSettings
 import dev.quietube.data.CalmOption
@@ -20,6 +24,8 @@ import dev.quietube.data.CalmSettings
 import dev.quietube.data.SegmentCategory
 import dev.quietube.data.SegmentMode
 import dev.quietube.data.ThirdPartySettings
+import dev.quietube.data.UpdateState
+import dev.quietube.data.UpdateStatus
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -28,7 +34,8 @@ internal fun SettingsScreen(appearance: AppearanceSettings, sync: SyncSettings, 
     ambient: (Boolean) -> Unit = {}, videoColours: (Boolean) -> Unit = {}, thirdParty: ThirdPartySettings = ThirdPartySettings(),
     sponsorBlock: (Boolean) -> Unit = {}, segmentMode: (SegmentCategory, SegmentMode) -> Unit = { _, _ -> }, deArrow: (Boolean) -> Unit = {},
     calm: CalmSettings = CalmSettings(), calmOption: (CalmOption, Boolean) -> Unit = { _, _ -> },
-    searchSuggestions: Boolean = true, suggestions: (Boolean) -> Unit = {}) {
+    searchSuggestions: Boolean = true, suggestions: (Boolean) -> Unit = {},
+    updates: UpdateState = UpdateState(), automaticUpdates: (Boolean) -> Unit = {}, checkUpdates: () -> Unit = {}, openUpdate: () -> Unit = {}) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(Modifier.nestedScroll(scroll.nestedScrollConnection), topBar = { LargeTopAppBar(title = { Text("Settings") }, scrollBehavior = scroll, navigationIcon = {
         IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
@@ -61,6 +68,12 @@ internal fun SettingsScreen(appearance: AppearanceSettings, sync: SyncSettings, 
             SettingsSwitch("Skip sponsors (SponsorBlock)", "SponsorBlock receives the first 4 characters of a hash of each video's ID, which many videos share, and your IP address. Segments are crowd-sourced and can be missing or wrong. Never submits or votes.", thirdParty.sponsorBlock, sponsorBlock)
             if (thirdParty.sponsorBlock) SegmentCategory.entries.forEach { category -> SegmentModeRow(category, thirdParty.mode(category)) { segmentMode(category, it) } }
             SettingsSwitch("Clearer titles (DeArrow)", "Replaces clickbait titles with crowd-sourced ones; the original stays in the video's details. DeArrow receives the first 4 characters of a hash of each listed video's ID and your IP address. Thumbnails stay YouTube's.", thirdParty.deArrow, deArrow)
+            SettingsHeading("Updates")
+            updates.available?.let { ListItem(content = { Text("YouPoop $it is available") }, supportingContent = { Text("Open the download page on GitHub.") },
+                modifier = Modifier.clickable(role = Role.Button, onClick = openUpdate)) }
+            ListItem(content = { Text("Check for updates") }, supportingContent = { Text(updateMessage(updates), Modifier.semantics { liveRegion = LiveRegionMode.Polite }) },
+                modifier = Modifier.clickable(role = Role.Button, onClick = checkUpdates))
+            SettingsSwitch("Check automatically", "Once a day, when you open the app. GitHub receives your IP address. Nothing is downloaded or installed for you.", updates.automatic, automaticUpdates)
             SettingsHeading("About")
             ListItem(content = { Text("YouPoop") }, supportingContent = { Text("Version $version") })
             ListItem(content = { Text("Licence") }, supportingContent = { Text("GPL-3.0-or-later") })
@@ -69,6 +82,13 @@ internal fun SettingsScreen(appearance: AppearanceSettings, sync: SyncSettings, 
             Spacer(Modifier.height(20.dp))
         }
     }
+}
+
+private fun updateMessage(updates: UpdateState): String = when (updates.status) {
+    UpdateStatus.Checking -> "Checking…"
+    UpdateStatus.Failed -> "Couldn't check for updates. Check your connection and try again."
+    UpdateStatus.UpToDate if updates.available == null -> "You have the latest version."
+    else -> "Ask GitHub for the newest version. GitHub receives your IP address."
 }
 
 @Composable

@@ -20,13 +20,14 @@ internal fun StatusMessage(icon: ImageVector, title: String, body: String? = nul
 }
 
 @Composable
-internal fun ConsumeSnackbar(message: String?, host: SnackbarHostState, consume: (String) -> Unit, actionLabel: String? = null, action: (() -> Unit)? = null, eventKey: Any? = message) {
+internal fun ConsumeSnackbar(message: String?, host: SnackbarHostState, consume: (String) -> Unit, actionLabel: String? = null, action: (() -> Unit)? = null, eventKey: Any? = message,
+    duration: SnackbarDuration = if (actionLabel == null) SnackbarDuration.Short else SnackbarDuration.Indefinite) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(message, eventKey) {
         message?.let {
             consume(it)
             // The queued display must outlive the state acknowledgement that clears the effect key.
-            scope.launch { if (host.showSnackbar(it, actionLabel = actionLabel, withDismissAction = actionLabel != null) == SnackbarResult.ActionPerformed) action?.invoke() }
+            scope.launch { if (host.showSnackbar(it, actionLabel = actionLabel, withDismissAction = actionLabel != null, duration = duration) == SnackbarResult.ActionPerformed) action?.invoke() }
         }
     }
 }
