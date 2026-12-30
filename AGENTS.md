@@ -14,7 +14,7 @@ module: `:app`.
 ./gradlew assembleRelease                       # R8-shrunk build for daily use
 ```
 
-Requirements: JDK 17, Android SDK Platform 37, Build Tools 36. `local.properties`
+Requirements: JDK 17, Android SDK Platform 37.2, Build Tools 36. `local.properties`
 (with `sdk.dir`) is machine-specific and git-ignored.
 
 ## Workflow
@@ -108,9 +108,15 @@ These are product requirements, not preferences. Do not weaken them.
   scratch output there.
 - Before committing, scan the diff for personal data. For example:
   `git diff --cached | grep -nE '/Users/|/home/|@[a-z0-9-]+\.(com|net|org)'`.
+- `next` collects work for the next release. Branch from `origin/next` and open
+  PRs against `next`, not `main` (GitHub suggests `main` by default). `main`
+  only takes the release PR from `next`, urgent fixes, and repository settings
+  that GitHub reads from the default branch.
+- After anything else lands on `main`, merge `main` into `next` so they don't
+  drift apart. Never rebase or force-push `next`.
 - Use small commits with imperative subjects (for example "Fix History
-  continuation paging"). Bump `versionCode`/`versionName` in
-  `app/build.gradle.kts` for user-visible releases.
+  continuation paging"). Don't bump the version in feature or fix PRs; it is
+  bumped once per release (see Releasing).
 - YouTube changes often. When a parser breaks, add a sanitized fixture that
   reproduces it before you fix it.
 
@@ -120,10 +126,12 @@ Releases are GitHub releases on `main`, each with the release APK attached.
 Publishing is outward-facing: only cut a release when the owner asks for one.
 `gh release create` creates the tag, so don't tag by hand.
 
-1. **Bump the version** with the changes, usually in their PR: increase
-   `versionCode` by 1 and set `versionName` (for example `0.5.8`) in
-   `app/build.gradle.kts`. The tag is `v` + `versionName`.
-2. **Merge to `main`**, then pick the exact commit to release:
+1. **Bump the version** once, in a PR to `next` when its features are ready:
+   increase `versionCode` by 1 and set `versionName` (for example `0.5.8`) in
+   `app/build.gradle.kts`. The tag is `v` + `versionName`. An urgent fix that
+   goes straight to `main` carries its own bump.
+2. **Merge `next` into `main`** through a PR, using a merge commit (not a
+   squash) and keeping the `next` branch, then pick the exact commit to release:
    `git fetch origin && git rev-parse origin/main`.
 3. **Build from that commit in a clean checkout.** If the working tree is dirty
    or on another branch, use a temporary worktree under `.tools/` rather than
