@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var originalTitles: dev.quietube.data.OriginalTitles
     @Inject lateinit var titleReplacements: TitleReplacements
     @Inject lateinit var videos: VideoRepository
-    @Inject lateinit var playbackCache: dev.quietube.data.PlaybackPrefetcher
+    @Inject lateinit var playbackCache: dev.quietube.data.PlaybackCache
     private var inPip by mutableStateOf(false)
     private var openPlayer by mutableStateOf(false)
     private var openSearch by mutableStateOf(false)
@@ -193,7 +193,7 @@ class MainActivity : ComponentActivity() {
             val layerShown = (playing.video != null || share.opening != null) && !(searchOpen && !sheet.expanded)
             val playerOpen = layerShown && sheet.expanded
             val playerCovers by rememberUpdatedState(playerOpen)
-            LaunchedEffect(currentRoute, playerOpen) { videos.prefetch(emptyList()); thumbnails.submit(emptyList()) }
+            LaunchedEffect(currentRoute, playerOpen) { thumbnails.submit(emptyList()) }
             SideEffect { updateFullscreen(playerOpen && landscape && !inPip) }
             DisposableEffect(playerOpen) {
                 onDispose {
@@ -265,7 +265,6 @@ class MainActivity : ComponentActivity() {
                                         val state by model.channel.collectAsStateWithLifecycle()
                                         LaunchedEffect(model) { if (state.channel == null && state.error == null) model.loadChannel(id) }
                                         ChannelScreen(state, { nav.popBackStack() }, { model.loadChannel(id) }, play,
-                                            { if (!playerCovers && nav.currentBackStackEntry == page) videos.prefetch(it) },
                                             { if (!playerCovers && nav.currentBackStackEntry == page) thumbnails.submit(it) })
                                     } }
                                     composable("search") { entry -> ScreenCard(entry, preview) { SearchDestination(nav, play, { playerCovers }) { searchExpanded = it } } }
@@ -350,7 +349,6 @@ class MainActivity : ComponentActivity() {
                 play = { url -> shown.playlist?.let { playback.queueNext(shown.videos.dropWhile { it.url != url }.drop(1)) }; play(url) },
                 playlist = { if (onTop()) feeds.open(it) },
                 back = { if (shown.playlist != null) feeds.back() else nav.popBackStack() },
-                prefetch = { if (onTop()) videos.prefetch(it) },
                 pullRefresh = { if (onTop()) feeds.pullRefresh() }, retry = { if (onTop()) feeds.retry() }, profile = profile,
                 reselect = reselections[pageKey] ?: 0, active = currentRoute == route && feed.feed == destination && !playerOpen,
                 thumbnailPrefetch = { if (onTop()) thumbnails.submit(it) })
@@ -398,7 +396,7 @@ class MainActivity : ComponentActivity() {
         val recent by search.recent.collectAsStateWithLifecycle()
         val onTop = { nav.currentDestination?.route == "search" && !playerCovers() }
         SearchScreen(state, recent, search::edit, search::search, search::more, search::clearHistory, play,
-            back = { nav.popBackStack() }, expandedChange = expandedChange, prefetch = { if (onTop()) videos.prefetch(it) },
+            back = { nav.popBackStack() }, expandedChange = expandedChange,
             thumbnailPrefetch = { if (onTop()) thumbnails.submit(it) }, reopen = search::reopen)
     }
 
@@ -444,7 +442,7 @@ class MainActivity : ComponentActivity() {
         }
         PlayerLayer(sheet, dock, playing, shownPlayer, connectionError, inPip, commentState, commentActions, engagementState, engagementActions,
             window, appearance, settings = goSettings, quality = playback::quality, play = play, toggle = playback::toggle, close = playback::close,
-            prefetch = { if (sheet.expanded) videos.prefetch(it) }, cast = castState, castActions = castActions, snackbar = snackbar,
+            cast = castState, castActions = castActions, snackbar = snackbar,
             thumbnailPrefetch = { if (sheet.expanded) thumbnails.submit(it) }, upNext = upNext)
     }
 

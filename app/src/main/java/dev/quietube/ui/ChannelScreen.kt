@@ -56,9 +56,9 @@ internal data class ChannelState(val channel: Channel? = null, val videos: List<
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ChannelScreen(state: ChannelState, back: () -> Unit, load: () -> Unit, play: (String) -> Unit,
-    prefetch: (List<String>) -> Unit, thumbnails: (List<ThumbnailRequest>) -> Unit) {
+    thumbnails: (List<ThumbnailRequest>) -> Unit) {
     val list = rememberLazyListState()
-    PrefetchVisibleVideos(list, state.videos, prefetch, thumbnails)
+    PrefetchVisibleVideos(list, state.videos, thumbnails)
     // Both destinations draw during navigation, including a cancelled back gesture.
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         TopAppBar(title = { Text("Channel") }, navigationIcon = {

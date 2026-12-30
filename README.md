@@ -166,7 +166,7 @@ app/src/main/java/dev/quietube/
     actions/  likes, subscriptions, history reporting, sync preferences
     oauth/    TV device-code flow (experimental)
   cast/       Play on TV: DIAL/Lounge and direct DLNA streaming
-  data/       VideoRepository, NewPipeExtractor source, comments, prefetching
+  data/       VideoRepository, NewPipeExtractor source, comments, lookahead
   di/         Hilt modules
   links/      YouTube link parsing
   playback/   Media3 service, player state, resume database

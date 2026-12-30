@@ -10,6 +10,7 @@ import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.exceptions.AgeRestrictedContentException
 import org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException
 import org.schabi.newpipe.extractor.exceptions.ParsingException
+import org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException
 
 class ExtractorDownloaderTest {
     @Test fun `post preserves body and headers and closes response`() {
@@ -42,6 +43,9 @@ class ExtractorDownloaderTest {
         assertNull(searchPageError(listOf(empty)))
         assertEquals(VideoError.ExtractionBroken, searchPageError(listOf(empty, ParsingException("unknown renderer"))))
         assertEquals(VideoError.Network, searchPageError(listOf(IOException("offline"))))
+    }
+    @Test fun `bot check asks to wait instead of blaming the extractor`() {
+        assertEquals(VideoError.RateLimited, mapExtractorError(SignInConfirmNotBotException("Sign in to confirm you're not a bot")))
     }
     @Test fun `errors distinguish restrictions outages and extractor breakage`() {
         assertEquals(VideoError.AgeRestricted, mapExtractorError(AgeRestrictedContentException("restricted")))

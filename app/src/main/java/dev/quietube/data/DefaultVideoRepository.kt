@@ -12,7 +12,7 @@ class DefaultVideoRepository @Inject constructor(
     private val account: AccountSource,
     private val sessions: EncryptedSessionStore,
     private val positions: ResumeDao,
-    private val playbackCache: PlaybackPrefetcher,
+    private val playbackCache: PlaybackCache,
 ) : VideoRepository {
     override suspend fun comments(url: String, continuation: Continuation?) = anonymous.comments(url, continuation)
     override suspend fun engagement(url: String) = account.engagement(url)
@@ -37,7 +37,6 @@ class DefaultVideoRepository @Inject constructor(
         is Outcome.Failure -> result
     }
     override fun invalidatePlayback(url: String) = playbackCache.invalidate(url)
-    override fun prefetch(urls: List<String>) = playbackCache.visible(urls)
     override fun invalidateFeeds() = account.invalidateFeeds()
     override suspend fun search(query: String, continuation: Continuation?): Outcome<VideoPage> {
         val result = anonymous.search(query.trim(), continuation)
