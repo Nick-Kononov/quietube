@@ -1654,3 +1654,24 @@ Titles, thumbnails and channel images still load slightly ahead on unmetered
 Wi-Fi. Privacy: videos that are only scrolled past no longer have their
 playback details requested. This lowers the number of anonymous requests; it
 can't guarantee that YouTube never asks for verification.
+
+## Google sign-in in the app's WebView
+
+Google refused the in-app sign-in after the email step ("This browser or app
+may not be secure"). The WebView claimed to be desktop Linux Chrome while
+running on a phone. Other open-source clients with a working in-app sign-in
+(Metrolist, InnerTune) keep WebView's own user agent, and Grayjay fixed the same
+refusal by updating its user agent, so the override is gone. API requests
+still use the desktop user agent, as they do for imported cookies.
+
+Sign-in now returns through YouTube's own sign-in handler, as those clients do.
+The WebView may also visit regional Google account hosts such as
+`accounts.google.co.uk`, which some accounts are redirected through; everything
+else stays blocked. The authenticated OkHttp allow-list is unchanged. If Google
+still refuses, the screen says so and points to device-code sign-in and
+cookies.txt import. Client hints and page scripts are not altered to hide the
+WebView, so Google can still refuse it.
+
+The owner confirmed that Google sign-in works with this build on 2026-12-31.
+Not checked: accounts redirected through a regional host, and the refusal
+message.
