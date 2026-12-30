@@ -50,7 +50,7 @@ class OriginalTitles internal constructor(http: OkHttpClient, private val endpoi
                         val url = endpoint.newBuilder().addQueryParameter("url", "https://www.youtube.com/watch?v=$id")
                             .addQueryParameter("format", "json").build()
                         client.newCall(Request.Builder().url(url).build()).await().use { response ->
-                            if (response.code == 429) pausedUntil = System.currentTimeMillis() + PlaybackPrefetcher.RATE_LIMIT_PAUSE_MS
+                            if (response.code == 429) pausedUntil = System.currentTimeMillis() + RATE_LIMIT_PAUSE_MS
                             if (response.code == 404 || response.code == 401) cache.put(id, null)
                             if (!response.isSuccessful || cache !== answers) return@use null
                             val source = response.body.source()

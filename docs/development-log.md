@@ -1629,3 +1629,28 @@ is gone. A first attempt that only copied the bar's translation still faded the
 marks out after Media3 had removed the bar at once. The chapter label is still
 Compose and follows the bar's translation while the controls show. No privacy
 change.
+
+## Resolve playback only on a tap
+
+"YouTube returned an unreadable response" appeared now and then on the phone.
+On an emulator the same message turned out to be YouTube's "Sign in to confirm
+you're not a bot". NewPipe reports that as a parsing error, so it was shown as
+a broken extractor. It now maps to the rate-limit message, which asks to try
+again later. The phone's own errors were not captured, so the match is likely
+rather than proven.
+
+On unmetered Wi-Fi up to six visible videos used to be resolved ahead of a tap.
+Each costs five or six anonymous requests, about half the wait being the
+related-videos page. The dwell had also drifted from 400 ms to 0–150 ms, so
+browsing alone could send many requests. YouTube publishes no safe limit, and
+stability matters more than the initial wait, so playback prefetch is gone.
+Details are requested when a video is opened, cast or played next, or when a
+channel is opened from a tile without a channel ID. On a Mac's connection that
+took 1.4–1.9 seconds after the first video.
+
+Results are still shared for an hour, so reopening a video sends nothing new.
+A failure is dropped as soon as it arrives and is never retried by itself.
+Titles, thumbnails and channel images still load slightly ahead on unmetered
+Wi-Fi. Privacy: videos that are only scrolled past no longer have their
+playback details requested. This lowers the number of anonymous requests; it
+can't guarantee that YouTube never asks for verification.

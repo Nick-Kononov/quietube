@@ -61,7 +61,6 @@ interface VideoRepository : AccountActions {
     /** Forces the next playback() to re-extract, e.g. after the stream URLs were rejected. */
     fun invalidatePlayback(url: String) {}
     /** Videos currently visible in a list; may be resolved ahead of a tap. */
-    fun prefetch(urls: List<String>) {}
     /** Drops short-lived feed caches so an explicit refresh fetches from YouTube. */
     fun invalidateFeeds() {}
     suspend fun search(query: String, continuation: Continuation? = null): Outcome<VideoPage>
